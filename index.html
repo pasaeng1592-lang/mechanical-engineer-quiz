@@ -556,7 +556,7 @@ function loadCert(key) {
   CUR_KEY = key;
   lsSet("mech-active-cert", key);
   CERT = CERTS[key];
-  ROUNDS = ALL_ROUNDS[key] || [];
+  ROUNDS = (ALL_ROUNDS[key] || []).slice().sort((a, b) => b.id.localeCompare(a.id));
   SUBJ = CERT.subj;
   SUBJ_IDS = CERT.subjIds;
   LS = {
