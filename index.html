@@ -347,6 +347,46 @@ mfrac > :nth-child(2), msqrt, mover > :first-child { math-shift: compact; }
   .fieldbar-in { gap: 6px; min-height: 38px; }
   .field-cur, .field-link { font-size: 12.5px; padding: 3px 10px; }
 }
+/* 회차별 PDF 출력·텍스트 복사 및 시험지 미리보기 */
+button.chip.pdf { background: var(--card); color: var(--ink); border-color: var(--line); }
+button.chip.pdf:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+body.printing-open { overflow: hidden; }
+.print-sheet { position: fixed; inset: 0; z-index: 60; background: var(--paper); color: var(--ink); overflow-y: auto; padding: 0 12px 40px; }
+.print-bar { position: sticky; top: 0; z-index: 2; max-width: 960px; margin: 0 auto 16px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.print-bar .pb-title { font-weight: 700; font-size: 14.5px; margin-right: auto; }
+.print-bar .pb-note { width: 100%; font-size: 12.5px; color: var(--muted); margin: -2px 0 0; }
+.print-bar .btn { padding: 6px 12px; font-size: 13.5px; }
+.print-bar .pb-toast { font-size: 13px; color: var(--good); font-weight: 700; }
+.print-paper { --paper: #f8fafc; --card: #ffffff; --ink: #111827; --muted: #4b5563; --line: #d1d5db; max-width: 960px; margin: 0 auto; background: #fff; color: #111827; border: 1px solid #d0d7de; border-radius: 12px; padding: 26px 28px; font-size: 14.5px; line-height: 1.65; }
+.print-paper .ps-head { border-bottom: 2px solid #111827; padding-bottom: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.print-paper .ps-head h2 { margin: 0; font-family: var(--font-display); font-size: 22px; color: #111827; }
+.print-paper .ps-head p { margin: 2px 0 0; font-size: 12.5px; color: #4b5563; }
+.ps-cols { column-count: 2; column-gap: 24px; column-rule: 1px solid #e5e7eb; }
+@media (max-width: 720px) { .ps-cols { column-count: 1; } .print-paper { padding: 18px 14px; } }
+.ps-subj { column-span: all; font-weight: 700; font-size: 14px; color: #0e6a8c; background: #f1f5f9; border-left: 4px solid #0e6a8c; padding: 4px 10px; margin: 14px 0 10px; border-radius: 4px; }
+.ps-q { break-inside: avoid; page-break-inside: avoid; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px dashed #e5e7eb; }
+.ps-qt { font-weight: 600; margin: 0 0 6px; color: #111827; }
+.ps-qt .ps-n { font-weight: 700; color: #0e6a8c; margin-right: 4px; }
+.ps-q .fig { background: #fff; border-color: #d1d5db; color: #111827; padding: 8px; margin: 6px 0; }
+.ps-q .qimg { background: #fff; }
+.ps-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13.5px; color: #1f2937; }
+.ps-opts li.ok { font-weight: 700; color: #166534; }
+.ps-exp { margin-top: 6px; padding: 7px 9px; background: #f8fafc; border-left: 3px solid #0e6a8c; border-radius: 4px; font-size: 12.5px; color: #1f2937; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ps-ans-sheet { break-before: page; page-break-before: always; margin-top: 22px; padding-top: 14px; border-top: 2px solid #111827; }
+.ps-ans-sheet h3 { margin: 0 0 10px; font-size: 16px; color: #111827; }
+.ps-ans-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 5px; font-size: 12.5px; }
+.ps-ans-grid span { border: 1px solid #d1d5db; border-radius: 4px; padding: 3px 6px; text-align: center; font-variant-numeric: tabular-nums; }
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; color: #111 !important; }
+  body > :not(#printSheet) { display: none !important; }
+  #printSheet { display: block !important; position: static !important; inset: auto !important; overflow: visible !important; height: auto !important; background: #fff !important; color: #111 !important; padding: 0 !important; }
+  .print-bar { display: none !important; }
+  .print-paper { max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: #fff !important; color: #111 !important; font-size: 10.5pt !important; line-height: 1.55 !important; }
+  .ps-cols { column-count: 2; column-gap: 18px; column-rule: 1px solid #d0d7de; }
+  .ps-q { break-inside: avoid; page-break-inside: avoid; }
+  .ps-ans-sheet { break-before: page; page-break-before: always; }
+}
 </style>
 
 </head>
@@ -366,6 +406,7 @@ mfrac > :nth-child(2), msqrt, mover > :first-child { math-shift: compact; }
     <nav aria-label="주요 화면">
       <button class="navbtn" id="nav-home" type="button">처음</button>
       <button class="navbtn" id="nav-wrong" type="button">오답 노트</button>
+      <button class="navbtn" id="themeBtn" type="button" title="색상 반전 (라이트/다크 전환)">☾ 다크</button>
     </nav>
     <div class="save" id="save" data-s="local" aria-live="polite"><i aria-hidden="true"></i><span id="saveText">이 기기에 자동 저장</span></div>
   </div>
@@ -465,6 +506,8 @@ mfrac > :nth-child(2), msqrt, mover > :first-child { math-shift: compact; }
     </details>
   </div>
 </div>
+
+<section class="print-sheet" id="printSheet" hidden role="dialog" aria-modal="true" aria-label="PDF 시험지 미리보기"></section>
 
 <script>
 const CERTS = {"mech_eng": {"key": "mech_eng", "name": "일반기계기사", "crumb": "일반기계기사 필기 · 공개 기출·복원 (2018~2026)", "ls": "mech-eng", "mockQ": 100, "mockMin": 150, "hasCut": true, "subjIds": [1, 2, 3, 4, 5], "subj": {"1": {"name": "재료역학", "short": "1과목 재료역학"}, "2": {"name": "기계열역학", "short": "2과목 열역학"}, "3": {"name": "기계유체역학", "short": "3과목 유체역학"}, "4": {"name": "기계재료 및 유압기기", "short": "4과목 재료·유압"}, "5": {"name": "기계제작법 및 기계동력학", "short": "5과목 제작법·동력학"}}, "goal": ["5과목 · 100문항 · 150분 (2024년 이후 개편 복원 회차는 4과목 · 80문항)", "과목마다 40점 미만이면 과락, 평균 60점 이상이면 합격", "1~20 재료역학 · 21~40 열역학 · 41~60 유체역학 · 61~80 재료·유압 · 81~100 제작법·동력학"], "roundNote": "2018~2022년 2회는 공식 공개 기출, 2022년 3회~2026년 3회는 CBT 기출복원 회차예요.", "mockDesc": "넣은 회차에서 과목마다 20문항씩 총 100문항을 무작위로 뽑아요. 끝까지 풀고 제출하면 과목별 점수와 과락 여부를 보여 줘요."}, "mech_ind": {"key": "mech_ind", "name": "기계설계산업기사", "crumb": "기계설계산업기사 필기 · 공개 기출 (2015~2020)", "ls": "mech-ind", "mockQ": 80, "mockMin": 120, "hasCut": true, "subjIds": [1, 2, 3, 4], "subj": {"1": {"name": "기계가공법 및 안전관리", "short": "1과목 기계가공법"}, "2": {"name": "기계제도", "short": "2과목 기계제도"}, "3": {"name": "기계설계 및 기계재료", "short": "3과목 설계·재료"}, "4": {"name": "컴퓨터응용설계", "short": "4과목 CAD"}}, "goal": ["4과목 · 80문항 · 120분, 과목마다 20문항 (CBT)", "과목마다 40점 미만이면 과락, 평균 60점 이상이면 합격", "1과목 기계가공법 및 안전관리 · 2과목 기계제도 · 3과목 기계설계 및 기계재료 · 4과목 컴퓨터응용설계"], "roundNote": "번호는 원래 시험 번호예요. 1~20 기계가공법 · 21~40 기계제도 · 41~60 기계설계·재료 · 61~80 컴퓨터응용설계.", "mockDesc": "넣은 회차에서 과목마다 20문항씩 총 80문항을 무작위로 뽑아요. 끝까지 풀고 제출하면 과목별 점수와 과락 여부를 보여 줘요."}, "mech_tech": {"key": "mech_tech", "name": "전산응용기계제도기능사", "crumb": "전산응용기계제도기능사 필기 · 공개 기출 (2011~2016)", "ls": "mech-tech", "mockQ": 60, "mockMin": 60, "hasCut": false, "subjIds": [1, 2, 3], "subj": {"1": {"name": "1구간 (1~20번)", "short": "1~20번"}, "2": {"name": "2구간 (21~40번)", "short": "21~40번"}, "3": {"name": "3구간 (41~60번)", "short": "41~60번"}}, "goal": ["전과목 혼합 · 60문항 · 60분 (CBT)", "과락 없이 총점 60점(36문항) 이상이면 합격", "기계재료 및 요소 · 기계가공법 및 안전관리 · 기계제도(CAD) 통합 출제"], "roundNote": "전산응용기계제도기능사는 전과목 혼합 60문항으로 출제돼요. 구간별 탭에서 20문항씩 나누어 풀 수도 있어요.", "mockDesc": "넣은 회차 전체에서 60문항을 무작위로 뽑아요. 과락 없이 총점 60점 이상이면 합격이에요."}};
@@ -626,7 +669,7 @@ function renderHome() {
       const rw = R.qids.filter(id => { const e = hEntry(id); return e && !e[2]; });
       const [, m, d] = R.id.split("-").map(Number);
       const rowTitle = R.restored ? `CBT 기출복원` : `정기 필기 공개 기출`;
-      const side = (R.restored ? `<span class="chip">복원</span>` : "") + statusChip(st) + (rw.length ? `<button class="chip warn" type="button" data-go="roundWrong" data-r="${R.id}">틀린 ${rw.length} 다시</button>` : "");
+      const side = (R.restored ? `<span class="chip">복원</span>` : "") + statusChip(st) + (rw.length ? `<button class="chip warn" type="button" data-go="roundWrong" data-r="${R.id}">틀린 ${rw.length} 다시</button>` : "") + `<button class="chip pdf" type="button" data-pdf="q" data-r="${R.id}" title="문제지 PDF 저장 또는 텍스트 복사">문제 PDF</button><button class="chip pdf" type="button" data-pdf="qa" data-r="${R.id}" title="문제+해설 PDF 저장 또는 텍스트 복사">문제+해설 PDF</button>`;
       h += unitRow(`data-go="round" data-r="${R.id}"`, R.note, rowTitle,
         `${R.qids.length}문제 · 맞힘 ${st.g} · 틀림 ${st.r}`, st, side, R.note.length > 2);
     }
@@ -1079,6 +1122,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.dataset.cert) { switchCert(b.dataset.cert); return; }
+  if (b.dataset.pdf) { openPrintSheet(b.dataset.r, b.dataset.pdf); return; }
   if (b.dataset.ai) { openAIModal(b.dataset.ai, b.dataset.mine); return; }
   if (b.dataset.go) { onGo(b); return; }
   if (b.classList.contains("opt") && !b.disabled) { choose(+b.dataset.c); return; }
@@ -1220,6 +1264,152 @@ fetch(CBT_HUB_URL + "certs.json", { cache: "no-cache" })
   .then(r => r.ok ? r.json() : null)
   .then(d => { if (d && Array.isArray(d.certs) && d.certs.length) renderFieldBar(d.certs, d.hubUrl || CBT_HUB_URL, d.groups); })
   .catch(() => {});
+
+/* ---------- 색상 반전 (라이트/다크 모드) 및 회차별 PDF 출력·텍스트 복사 ---------- */
+const THEME_LS = "cbt-theme-v1";
+function isDarkNow() {
+  const t = document.documentElement.dataset.theme;
+  if (t === "dark") return true;
+  if (t === "light") return false;
+  return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+}
+function syncThemeBtn() {
+  const b = els("themeBtn");
+  if (!b) return;
+  const d = isDarkNow();
+  b.textContent = d ? "☀ 라이트" : "☾ 다크";
+  b.setAttribute("aria-pressed", String(d));
+}
+function applySavedTheme() {
+  try {
+    const saved = localStorage.getItem(THEME_LS);
+    if (saved === "dark" || saved === "light") document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+  syncThemeBtn();
+}
+els("themeBtn").onclick = () => {
+  const next = isDarkNow() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(THEME_LS, next); } catch (e) {}
+  syncThemeBtn();
+};
+applySavedTheme();
+
+let _printCtx = null, _savedDocTitle = "";
+function htmlToPlain(htmlStr) {
+  const d = document.createElement("div");
+  d.innerHTML = String(htmlStr || "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<img\b[^>]*>/gi, " [그림] ")
+    .replace(/<svg[\s\S]*?<\/svg>/gi, " [도식] ");
+  return (d.textContent || "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function buildRoundPlainText(R, mode) {
+  const lines = [
+    `${CERT.name} · ${R.label} ${R.note} (${mode === "qa" ? "문제+해설" : "문제지"})`,
+    `총 ${R.qids.length}문항 · 제작 이동현 (pasaeng1592@gmail.com)`,
+    "========================================",
+    ""
+  ];
+  let lastSubj = -1;
+  for (const id of R.qids) {
+    const it = Q[id];
+    if (it.s !== lastSubj) {
+      lastSubj = it.s;
+      lines.push(`[${SUBJ[it.s] ? SUBJ[it.s].name : it.s + "과목"}]`);
+    }
+    lines.push(`${it.n}. ${htmlToPlain(M(it.q))}`);
+    it.o.forEach((o, k) => {
+      lines.push(`  ${MARK[k + 1]} ${htmlToPlain(M(o))}`);
+    });
+    if (mode === "qa") {
+      lines.push(`  ▶ 정답: ${MARK[it.a]}`);
+      lines.push(`  ▶ 해설: ${htmlToPlain(M(it.ex))}`);
+    }
+    lines.push("");
+  }
+  if (mode === "q") {
+    lines.push("[빠른 정답표]");
+    lines.push(R.qids.map(id => `${Q[id].n}:${MARK[Q[id].a]}`).join("  "));
+  }
+  return lines.join("\n");
+}
+function openPrintSheet(rid, mode) {
+  const R = ROUNDS.find(x => x.id === rid);
+  if (!R) return;
+  mode = mode === "qa" ? "qa" : "q";
+  _printCtx = { R, mode };
+  if (!_savedDocTitle) _savedDocTitle = document.title;
+  document.title = `${CERT.name}_${R.label}_${R.note}_${mode === "qa" ? "문제해설" : "문제지"}`.replace(/\s+/g, "_");
+
+  let bodyHtml = "";
+  let lastSubj = -1;
+  for (const id of R.qids) {
+    const it = Q[id];
+    if (it.s !== lastSubj) {
+      lastSubj = it.s;
+      bodyHtml += `<div class="ps-subj">${escHtml(SUBJ[it.s] ? SUBJ[it.s].name : it.s + "과목")}</div>`;
+    }
+    const optsHtml = it.o.map((o, k) => {
+      const c = k + 1;
+      const okCls = (mode === "qa" && c === it.a) ? ' class="ok"' : "";
+      return `<li${okCls}>${MARK[c]} ${M(o)}</li>`;
+    }).join("");
+    const expHtml = mode === "qa"
+      ? `<div class="ps-exp"><b>정답 ${MARK[it.a]}</b> · ${M(it.ex)}</div>`
+      : "";
+    bodyHtml += `<article class="ps-q"><p class="ps-qt"><span class="ps-n">${it.n}.</span>${M(it.q)}</p><ol class="ps-opts">${optsHtml}</ol>${expHtml}</article>`;
+  }
+  const ansSheet = mode === "q"
+    ? `<section class="ps-ans-sheet"><h3>빠른 정답표 · ${escHtml(R.label)} ${escHtml(R.note)}</h3><div class="ps-ans-grid">${R.qids.map(id => `<span>${Q[id].n}. ${MARK[Q[id].a]}</span>`).join("")}</div></section>`
+    : "";
+
+  const sh = els("printSheet");
+  sh.innerHTML =
+    `<div class="print-bar">` +
+      `<span class="pb-title">${escHtml(CERT.name)} · ${escHtml(R.label)} ${escHtml(R.note)} (${mode === "qa" ? "문제+해설" : "문제지"})</span>` +
+      `<button class="btn quiet" id="psToggleMode" type="button">${mode === "qa" ? "문제만으로 보기" : "문제+해설로 보기"}</button>` +
+      `<button class="btn" id="psPrintBtn" type="button">🖨️ PDF 저장 / 인쇄</button>` +
+      `<button class="btn ghost" id="psCopyBtn" type="button">📋 텍스트 복사</button>` +
+      `<button class="btn quiet" id="psCloseBtn" type="button">✕ 닫기</button>` +
+      `<span class="pb-toast" id="psToast" aria-live="polite"></span>` +
+      `<p class="pb-note">인쇄 창에서 대상(프린터)을 <b>"PDF로 저장"</b>으로 선택하면 A4 2단 시험지 PDF로 저장됩니다.</p>` +
+    `</div>` +
+    `<div class="print-paper">` +
+      `<header class="ps-head"><div><h2>${escHtml(CERT.name)} · ${escHtml(R.label)} ${escHtml(R.note)}</h2><p>${mode === "qa" ? "문제 + 해설지" : "문제지 (하단 빠른 정답표 포함)"} · 총 ${R.qids.length}문항</p></div><p>제작 · 이동현 · pasaeng1592@gmail.com</p></header>` +
+      `<div class="ps-cols">${bodyHtml}</div>${ansSheet}` +
+    `</div>`;
+
+  els("psToggleMode").onclick = () => openPrintSheet(rid, mode === "qa" ? "q" : "qa");
+  els("psPrintBtn").onclick = () => window.print();
+  els("psCopyBtn").onclick = async () => {
+    const txt = buildRoundPlainText(R, mode);
+    let ok = false;
+    try { await navigator.clipboard.writeText(txt); ok = true; }
+    catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = txt; ta.style.position = "fixed"; ta.style.left = "-9999px";
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (e2) {}
+      ta.remove();
+    }
+    els("psToast").textContent = ok ? "복사 완료!" : "복사 실패";
+  };
+  els("psCloseBtn").onclick = closePrintSheet;
+  sh.hidden = false;
+  document.body.classList.add("printing-open");
+  sh.scrollTop = 0;
+}
+function closePrintSheet() {
+  const sh = els("printSheet");
+  if (!sh || sh.hidden) return;
+  sh.hidden = true;
+  document.body.classList.remove("printing-open");
+  if (_savedDocTitle) { document.title = _savedDocTitle; _savedDocTitle = ""; }
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && els("printSheet") && !els("printSheet").hidden) closePrintSheet();
+});
 
 loadCert(CUR_KEY);
 showHome();
