@@ -323,11 +323,19 @@ mfrac > :nth-child(2), msqrt, mover > :first-child { math-shift: compact; }
 .field-sep { color: var(--muted); font-weight: 700; font-size: 14px; line-height: 1; user-select: none; }
 .field-links { display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: thin; padding-block: 2px; }
 .field-links::-webkit-scrollbar { height: 3px; }
+.field-div { width: 1px; height: 16px; background: var(--line); flex-shrink: 0; margin-inline: 2px; }
+.field-tag { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
 .field-link { display: inline-flex; align-items: center; gap: 4px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; line-height: 1.5; transition: border-color .14s, color .14s, background .14s; }
 .field-link:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.field-link.etc { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.field-link.etc:hover { background: var(--accent); color: var(--card); }
 .field-link.hub { background: transparent; color: var(--muted); border-style: dashed; font-weight: 500; margin-left: auto; }
 .field-link.hub:hover { border-style: solid; color: var(--accent); border-color: var(--accent); }
-.field-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; padding-top: 4px; padding-bottom: 12px; }
+.field-menu { display: grid; gap: 12px; padding-top: 6px; padding-bottom: 14px; }
+.field-ghead { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; flex-wrap: wrap; }
+.field-ghead b { font-size: 12.5px; color: var(--ink); }
+.field-ghead span { font-size: 11.5px; color: var(--muted); }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .field-card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; text-decoration: none; color: var(--ink); transition: border-color .14s, background .14s; }
 .field-card:hover { border-color: var(--accent); }
 .field-card[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
@@ -1106,10 +1114,15 @@ document.addEventListener("keydown", e => {
 /* ---------- 다른 자격증 분야 이동 ---------- */
 const CBT_HUB_URL = "https://pasaeng1592-lang.github.io/cbt-hub/";
 const CUR_SITE_ID = "mech";
+const DEFAULT_GROUPS = [
+  { id: "hrdk", name: "국가기술자격", desc: "한국산업인력공단 (큐넷) 필기 기출 · 복원" },
+  { id: "etc", name: "기타 · AI 자격증", desc: "민간 · 공인 IT/AI 자격증 (비 산업인력공단)" }
+];
 const DEFAULT_SITES = [
-  { id: "mech", name: "기계", sub: "일반기계기사 · 기계설계산업기사 · 전산응용기계제도", count: "5,260문항", url: "https://pasaeng1592-lang.github.io/mechanical-engineer-quiz/" },
-  { id: "elec", name: "전기", sub: "전기기능장 · 전기기사 · 전기산업기사 · 전기기능사", count: "8,200문항", url: "https://pasaeng1592-lang.github.io/electric-cbt/" },
-  { id: "gas", name: "가스", sub: "가스기사 · 가스산업기사 · 가스기능사", count: "8,680문항", url: "https://pasaeng1592-lang.github.io/gas-cbt/" }
+  { id: "mech", group: "hrdk", name: "기계", title: "기계 자격증 통합 기출 풀기", sub: "일반기계기사 · 기계설계산업기사 · 전산응용기계제도", count: "5,260문항", url: "https://pasaeng1592-lang.github.io/mechanical-engineer-quiz/" },
+  { id: "elec", group: "hrdk", name: "전기", title: "전기 자격증 통합 기출 풀기", sub: "전기기능장 · 전기기사 · 전기산업기사 · 전기기능사", count: "8,200문항", url: "https://pasaeng1592-lang.github.io/electric-cbt/" },
+  { id: "gas", group: "hrdk", name: "가스", title: "가스 자격증 통합 기출 풀기", sub: "가스기사 · 가스산업기사 · 가스기능사", count: "8,680문항", url: "https://pasaeng1592-lang.github.io/gas-cbt/" },
+  { id: "aice", group: "etc", name: "AICE", title: "AICE Associate 기출 · 실전 코딩 실습", sub: "공식 회귀·분류 + 실전 모의 2종 (KT AI 활용능력)", count: "56문항", url: "https://pasaeng1592-lang.github.io/aice-associate/" }
 ];
 
 function syncFieldBarVisibility() {
@@ -1122,21 +1135,49 @@ function syncFieldBarVisibility() {
   }
 }
 
-function renderFieldBar(sites, hubUrl) {
+function renderFieldBar(sites, hubUrl, groups) {
   const list = Array.isArray(sites) && sites.length ? sites : DEFAULT_SITES;
-  const cur = list.find(x => x.id === CUR_SITE_ID) || { id: CUR_SITE_ID, name: "기계" };
-  const others = list.filter(x => x.id !== CUR_SITE_ID);
+  const gList = Array.isArray(groups) && groups.length ? groups : DEFAULT_GROUPS;
+  const cur = list.find(x => x.id === CUR_SITE_ID) || { id: CUR_SITE_ID, group: "hrdk", name: "기계" };
+  const curGroup = cur.group || "hrdk";
   const btn = els("fieldBtn"), links = els("fieldLinks"), menu = els("fieldMenu");
   if (!btn || !links || !menu) return;
   btn.textContent = cur.name;
-  links.innerHTML = others.map(x =>
-    `<a class="field-link" href="${escHtml(x.url)}" title="${escHtml(x.sub || x.name)}">${escHtml(x.name)}</a>`
-  ).join("") + `<a class="field-link hub" href="${escHtml(hubUrl || CBT_HUB_URL)}">전체 목록</a>`;
-  menu.innerHTML = list.map(x => {
-    const isCur = x.id === CUR_SITE_ID;
-    return `<a class="field-card" href="${escHtml(x.url)}"${isCur ? ' aria-current="true"' : ""}>` +
-      `<b><span>${escHtml(x.name)} 자격증</span><span class="chip${isCur ? " go" : ""}">${isCur ? "현재" : escHtml(x.count || "이동")}</span></b>` +
-      `<small>${escHtml(x.sub || "")}</small></a>`;
+
+  /* 같은 그룹(국가기술자격)을 먼저 표시하고, 별도 자격증 그룹은 구분선 뒤에 표시 */
+  const orderedGroups = [
+    ...gList.filter(g => g.id === curGroup),
+    ...gList.filter(g => g.id !== curGroup)
+  ];
+  let linkParts = [];
+  for (const g of orderedGroups) {
+    const items = list.filter(x => (x.group || "hrdk") === g.id && x.id !== CUR_SITE_ID);
+    if (!items.length) continue;
+    if (linkParts.length) linkParts.push(`<span class="field-div" aria-hidden="true"></span>`);
+    if (g.id !== curGroup) {
+      const shortTag = g.id === "hrdk" ? "국가기술" : "별도·AI";
+      linkParts.push(`<span class="field-tag">${escHtml(shortTag)}</span>`);
+    }
+    for (const x of items) {
+      const cls = g.id === "hrdk" ? "field-link" : "field-link etc";
+      linkParts.push(`<a class="${cls}" href="${escHtml(x.url)}" title="${escHtml(x.sub || x.name)}">${escHtml(x.name)}</a>`);
+    }
+  }
+  linkParts.push(`<a class="field-link hub" href="${escHtml(hubUrl || CBT_HUB_URL)}">전체 목록</a>`);
+  links.innerHTML = linkParts.join("");
+
+  /* 펼침 메뉴는 산업인력공단 자격증과 별도 자격증을 그룹별로 구분 표시 */
+  menu.innerHTML = gList.map(g => {
+    const items = list.filter(x => (x.group || "hrdk") === g.id);
+    if (!items.length) return "";
+    const cards = items.map(x => {
+      const isCur = x.id === CUR_SITE_ID;
+      const label = x.title ? x.title.replace(/ 통합 기출 풀기| 기출 · 실전 코딩 실습/g, "") : (x.name + " 자격증");
+      return `<a class="field-card" href="${escHtml(x.url)}"${isCur ? ' aria-current="true"' : ""}>` +
+        `<b><span>${escHtml(label)}</span><span class="chip${isCur ? " go" : ""}">${isCur ? "현재" : escHtml(x.count || "이동")}</span></b>` +
+        `<small>${escHtml(x.sub || "")}</small></a>`;
+    }).join("");
+    return `<div class="field-group"><p class="field-ghead"><b>${escHtml(g.name)}</b><span>${escHtml(g.desc || "")}</span></p><div class="field-grid">${cards}</div></div>`;
   }).join("");
 }
 
@@ -1174,10 +1215,10 @@ showHome = function () { _origShowHome(); syncFieldBarVisibility(); };
 showPlay = function () { _origShowPlay(); syncFieldBarVisibility(); };
 showResult = function (h) { _origShowResult(h); syncFieldBarVisibility(); };
 
-renderFieldBar(DEFAULT_SITES, CBT_HUB_URL);
+renderFieldBar(DEFAULT_SITES, CBT_HUB_URL, DEFAULT_GROUPS);
 fetch(CBT_HUB_URL + "certs.json", { cache: "no-cache" })
   .then(r => r.ok ? r.json() : null)
-  .then(d => { if (d && Array.isArray(d.certs) && d.certs.length) renderFieldBar(d.certs, d.hubUrl || CBT_HUB_URL); })
+  .then(d => { if (d && Array.isArray(d.certs) && d.certs.length) renderFieldBar(d.certs, d.hubUrl || CBT_HUB_URL, d.groups); })
   .catch(() => {});
 
 loadCert(CUR_KEY);
