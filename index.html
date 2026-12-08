@@ -376,7 +376,21 @@ body.printing-open { overflow: hidden; }
 .ps-ans-sheet h3 { margin: 0 0 10px; font-size: 16px; color: #111827; }
 .ps-ans-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 5px; font-size: 12.5px; }
 .ps-ans-grid span { border: 1px solid #d1d5db; border-radius: 4px; padding: 3px 6px; text-align: center; font-variant-numeric: tabular-nums; }
+/* 최신 5개년 · 전체 기출 일괄 다운로드 영역 */
+.bulk-dl { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0 16px; display: grid; gap: 10px; }
+.bulk-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bulk-row + .bulk-row { padding-top: 10px; border-top: 1px dashed var(--line); }
+.bulk-info b { display: block; font-size: 15px; color: var(--ink); line-height: 1.35; }
+.bulk-info small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.bulk-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.ps-round-head { column-span: all; font-family: var(--font-display); font-weight: 700; font-size: 16px; color: #111827; border-bottom: 2px solid #0e6a8c; padding: 8px 0 4px; margin: 20px 0 8px; }
+.ps-round-head:first-child { margin-top: 0; }
+.ps-ans-round { margin-top: 12px; }
+.ps-ans-round:first-of-type { margin-top: 4px; }
+.ps-ans-round h4 { margin: 0 0 6px; font-size: 13.5px; color: #0e6a8c; }
+@media (max-width: 560px) { .bulk-row { flex-direction: column; align-items: flex-start; } }
 @media print {
+  .ps-round-head:not(:first-child) { break-before: page; page-break-before: always; margin-top: 0; }
   @page { size: A4; margin: 14mm 12mm; }
   html, body { height: auto !important; overflow: visible !important; background: #fff !important; color: #111 !important; }
   body > :not(#printSheet) { display: none !important; }
@@ -676,6 +690,7 @@ function renderHome() {
     h += `</div>`;
   }
   els("pane-round").innerHTML = h;
+  injectBulkBar();
 
   // subjects
   h = `<p class="pane-note">넣은 회차 전체에서 ${CERT.hasCut ? "과목별" : "구간별"}로 풀어요. 줄을 누르면 안 푼 문제부터 전부, '20문제 뽑기'는 무작위 20문제예요.</p><div class="units" style="margin-top:12px">`;
@@ -1123,6 +1138,8 @@ document.addEventListener("click", e => {
   if (!b) return;
   if (b.dataset.cert) { switchCert(b.dataset.cert); return; }
   if (b.dataset.pdf) { openPrintSheet(b.dataset.r, b.dataset.pdf); return; }
+  if (b.dataset.bulk) { openBulkPrintSheet(b.dataset.bulk, b.dataset.mode); return; }
+  if (b.dataset.bulkTxt) { downloadBulkTxt(b.dataset.bulkTxt, b.dataset.mode); return; }
   if (b.dataset.ai) { openAIModal(b.dataset.ai, b.dataset.mine); return; }
   if (b.dataset.go) { onGo(b); return; }
   if (b.classList.contains("opt") && !b.disabled) { choose(+b.dataset.c); return; }
@@ -1295,7 +1312,10 @@ els("themeBtn").onclick = () => {
 };
 applySavedTheme();
 
+/* ---------- 일괄 기출 다운로드 및 시험지 미리보기 ---------- */
 let _printCtx = null, _savedDocTitle = "";
+const _certTitle = () => (typeof CERT !== "undefined" && CERT && CERT.name) ? CERT.name : '기계 자격증';
+const _renderMathHtml = s => (typeof M === "function") ? M(s) : String(s || "");
 function htmlToPlain(htmlStr) {
   const d = document.createElement("div");
   d.innerHTML = String(htmlStr || "")
@@ -1304,86 +1324,215 @@ function htmlToPlain(htmlStr) {
     .replace(/<svg[\s\S]*?<\/svg>/gi, " [도식] ");
   return (d.textContent || "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
-function buildRoundPlainText(R, mode) {
-  const lines = [
-    `${CERT.name} · ${R.label} ${R.note} (${mode === "qa" ? "문제+해설" : "문제지"})`,
-    `총 ${R.qids.length}문항 · 제작 이동현 (pasaeng1592@gmail.com)`,
+function getBulkRounds(scope) {
+  const sorted = ROUNDS.slice().sort((a, b) => b.id.localeCompare(a.id));
+  if (scope === "5y") {
+    const top5Years = [...new Set(sorted.map(r => r.id.slice(0, 4)))].slice(0, 5);
+    const ySet = new Set(top5Years);
+    return sorted.filter(r => ySet.has(r.id.slice(0, 4)));
+  }
+  return sorted;
+}
+function describeRoundSpan(list) {
+  if (!list.length) return "0회차 · 0문항";
+  const years = [...new Set(list.map(r => r.id.slice(0, 4)))].sort();
+  const ySpan = years[0] === years[years.length - 1] ? `${years[0]}년` : `${years[0]}~${years[years.length - 1]}년`;
+  const qTot = list.reduce((a, r) => a + r.qids.length, 0);
+  return `${ySpan} · ${list.length}회차 · ${fmt(qTot)}문항`;
+}
+function injectBulkBar() {
+  const pane = els("pane-round");
+  if (!pane || pane.querySelector(".bulk-dl")) return;
+  const r5 = getBulkRounds("5y");
+  const rAll = getBulkRounds("all");
+  if (!rAll.length) return;
+  const sameAsAll = r5.length === rAll.length;
+  const box = document.createElement("div");
+  box.className = "bulk-dl";
+  box.setAttribute("role", "region");
+  box.setAttribute("aria-label", "기출 일괄 다운로드");
+  box.innerHTML =
+    `<div class="bulk-row">` +
+      `<div class="bulk-info"><b>최신 5개년 기출 다운</b><small>${describeRoundSpan(r5)}${sameAsAll ? " (수록 전체와 동일)" : ""}</small></div>` +
+      `<div class="bulk-btns">` +
+        `<button class="chip pdf" type="button" data-bulk="5y" data-mode="q">문제 PDF</button>` +
+        `<button class="chip pdf" type="button" data-bulk="5y" data-mode="qa">문제+해설 PDF</button>` +
+        `<button class="chip go" type="button" data-bulk-txt="5y" data-mode="qa" title="문제+해설 텍스트 파일 즉시 저장">TXT 저장</button>` +
+      `</div>` +
+    `</div>` +
+    `<div class="bulk-row">` +
+      `<div class="bulk-info"><b>전체 기출 다운</b><small>${describeRoundSpan(rAll)} (최신→과거순)</small></div>` +
+      `<div class="bulk-btns">` +
+        `<button class="chip pdf" type="button" data-bulk="all" data-mode="q">문제 PDF</button>` +
+        `<button class="chip pdf" type="button" data-bulk="all" data-mode="qa">문제+해설 PDF</button>` +
+        `<button class="chip go" type="button" data-bulk-txt="all" data-mode="qa" title="전체 문제+해설 텍스트 파일 즉시 저장">TXT 저장</button>` +
+      `</div>` +
+    `</div>`;
+  const note = pane.querySelector(".pane-note");
+  if (note) note.insertAdjacentElement("afterend", box);
+  else pane.prepend(box);
+}
+function buildRoundsPlainText(rounds, scopeTitle, mode) {
+  const cname = _certTitle();
+  const totalQ = rounds.reduce((a, r) => a + r.qids.length, 0);
+  const out = [
+    `${cname} · ${scopeTitle} (${mode === "qa" ? "문제+해설" : "문제지"})`,
+    `총 ${rounds.length}회차 ${totalQ.toLocaleString("ko-KR")}문항 · 제작 이동현 (pasaeng1592@gmail.com)`,
     "========================================",
     ""
   ];
-  let lastSubj = -1;
-  for (const id of R.qids) {
-    const it = Q[id];
-    if (it.s !== lastSubj) {
-      lastSubj = it.s;
-      lines.push(`[${SUBJ[it.s] ? SUBJ[it.s].name : it.s + "과목"}]`);
+  for (const R of rounds) {
+    out.push(`### ${R.label} (${R.note}) · ${R.qids.length}문항 ###`);
+    let lastSubj = -1;
+    for (const id of R.qids) {
+      const it = Q[id];
+      if (it.s !== lastSubj) {
+        lastSubj = it.s;
+        out.push(`[${SUBJ[it.s] ? SUBJ[it.s].name : it.s + "과목"}]`);
+      }
+      out.push(`${it.n}. ${htmlToPlain(_renderMathHtml(it.q))}${it.fig ? " [그림]" : ""}`);
+      it.o.forEach((o, k) => {
+        out.push(`  ${MARK[k + 1]} ${htmlToPlain(_renderMathHtml(o))}`);
+      });
+      if (mode === "qa") {
+        out.push(`  ▶ 정답: ${MARK[it.a]}`);
+        out.push(`  ▶ 해설: ${htmlToPlain(_renderMathHtml(it.ex))}`);
+      }
+      out.push("");
     }
-    lines.push(`${it.n}. ${htmlToPlain(M(it.q))}`);
-    it.o.forEach((o, k) => {
-      lines.push(`  ${MARK[k + 1]} ${htmlToPlain(M(o))}`);
-    });
-    if (mode === "qa") {
-      lines.push(`  ▶ 정답: ${MARK[it.a]}`);
-      lines.push(`  ▶ 해설: ${htmlToPlain(M(it.ex))}`);
+    if (mode === "q") {
+      out.push(`[${R.label} 빠른 정답표]`);
+      out.push(R.qids.map(id => `${Q[id].n}:${MARK[Q[id].a]}`).join("  "));
+      out.push("");
     }
-    lines.push("");
   }
-  if (mode === "q") {
-    lines.push("[빠른 정답표]");
-    lines.push(R.qids.map(id => `${Q[id].n}:${MARK[Q[id].a]}`).join("  "));
-  }
-  return lines.join("\n");
+  return out.join("\n");
 }
-function openPrintSheet(rid, mode) {
-  const R = ROUNDS.find(x => x.id === rid);
-  if (!R) return;
+function buildRoundPlainText(R, mode) {
+  return buildRoundsPlainText([R], `${R.label} ${R.note}`, mode);
+}
+function downloadBlobFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500);
+}
+function absolutizeImgSrc(htmlStr) {
+  return String(htmlStr || "").replace(/\bsrc=(["'])(?!data:|https?:|blob:)([^"']+)\1/gi, (_, q, rel) => {
+    try { return `src=${q}${new URL(rel, location.href).href}${q}`; }
+    catch (e) { return `src=${q}${rel}${q}`; }
+  });
+}
+function buildStandalonePrintHtml(paperHtml, docTitle) {
+  return `<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>${escHtml(docTitle)}</title>\n<style>` +
+    `body{margin:0;padding:18px 14px;background:#f4f6f8;color:#111827;font-family:"Noto Sans KR","Malgun Gothic",sans-serif;line-height:1.65}` +
+    `.top-bar{max-width:960px;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}` +
+    `.top-bar button{background:#0e6a8c;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}` +
+    `.print-paper{max-width:960px;margin:0 auto;background:#fff;border:1px solid #d0d7de;border-radius:12px;padding:24px 26px;font-size:14px}` +
+    `.ps-head{border-bottom:2px solid #111827;padding-bottom:10px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}` +
+    `.ps-head h2{margin:0;font-size:21px}.ps-head p{margin:2px 0 0;font-size:12.5px;color:#4b5563}` +
+    `.ps-cols{column-count:2;column-gap:22px;column-rule:1px solid #e5e7eb}` +
+    `.ps-round-head{column-span:all;font-weight:700;font-size:16px;border-bottom:2px solid #0e6a8c;padding:8px 0 4px;margin:20px 0 8px}` +
+    `.ps-round-head:first-child{margin-top:0}` +
+    `.ps-subj{column-span:all;font-weight:700;font-size:13.5px;color:#0e6a8c;background:#f1f5f9;border-left:4px solid #0e6a8c;padding:4px 10px;margin:12px 0 8px;border-radius:4px}` +
+    `.ps-q{break-inside:avoid;page-break-inside:avoid;margin:0 0 12px;padding-bottom:9px;border-bottom:1px dashed #e5e7eb}` +
+    `.ps-qt{font-weight:600;margin:0 0 5px}.ps-qt .ps-n{font-weight:700;color:#0e6a8c;margin-right:4px}` +
+    `.ps-opts{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:13px}.ps-opts li.ok{font-weight:700;color:#166534}` +
+    `.ps-exp{margin-top:6px;padding:6px 9px;background:#f8fafc;border-left:3px solid #0e6a8c;font-size:12.5px}` +
+    `.fig{margin:6px 0;padding:8px;border:1px solid #d1d5db;border-radius:6px;text-align:center;overflow-x:auto}.fig svg{max-width:100%;height:auto}` +
+    `.qimg{max-width:100%;height:auto;vertical-align:middle;background:#fff}.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 2px;line-height:1.3}.frac>span:first-child{border-bottom:1px solid currentColor;padding:0 3px}` +
+    `.ps-ans-sheet{break-before:page;page-break-before:always;margin-top:20px;padding-top:14px;border-top:2px solid #111827}` +
+    `.ps-ans-round{margin-top:12px}.ps-ans-round h4{margin:0 0 6px;font-size:13px;color:#0e6a8c}` +
+    `.ps-ans-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:5px;font-size:12px}` +
+    `.ps-ans-grid span{border:1px solid #d1d5db;border-radius:4px;padding:3px 5px;text-align:center}` +
+    `@media (max-width:720px){.ps-cols{column-count:1}}` +
+    `@media print{@page{size:A4;margin:14mm 12mm}body{padding:0;background:#fff}.top-bar{display:none}.print-paper{max-width:none;border:0;padding:0;font-size:10.5pt}.ps-cols{column-count:2;column-gap:18px}.ps-round-head:not(:first-child){break-before:page;page-break-before:always;margin-top:0}}` +
+    `</style>\n</head>\n<body>\n<div class="top-bar"><span>인쇄 창에서 "PDF로 저장"을 선택하세요.</span><button type="button" onclick="window.print()">🖨️ PDF 저장 / 인쇄</button></div>\n<div class="print-paper">${absolutizeImgSrc(paperHtml)}</div>\n</body>\n</html>`;
+}
+function openPrintRounds(rounds, scopeTitle, mode, reopenFn) {
+  if (!rounds || !rounds.length) return;
   mode = mode === "qa" ? "qa" : "q";
-  _printCtx = { R, mode };
+  const cname = _certTitle();
+  const totalQ = rounds.reduce((a, r) => a + r.qids.length, 0);
+  const multi = rounds.length > 1;
+  _printCtx = { rounds, scopeTitle, mode };
   if (!_savedDocTitle) _savedDocTitle = document.title;
-  document.title = `${CERT.name}_${R.label}_${R.note}_${mode === "qa" ? "문제해설" : "문제지"}`.replace(/\s+/g, "_");
+  const fileBase = `${cname}_${scopeTitle}_${mode === "qa" ? "문제해설" : "문제지"}`.replace(/\s+/g, "_");
+  document.title = fileBase;
 
-  let bodyHtml = "";
-  let lastSubj = -1;
-  for (const id of R.qids) {
-    const it = Q[id];
-    if (it.s !== lastSubj) {
-      lastSubj = it.s;
-      bodyHtml += `<div class="ps-subj">${escHtml(SUBJ[it.s] ? SUBJ[it.s].name : it.s + "과목")}</div>`;
+  const parts = [];
+  for (const R of rounds) {
+    if (multi) {
+      parts.push(`<div class="ps-round-head">${escHtml(R.label)} (${escHtml(R.note)}) · ${R.qids.length}문항</div>`);
     }
-    const optsHtml = it.o.map((o, k) => {
-      const c = k + 1;
-      const okCls = (mode === "qa" && c === it.a) ? ' class="ok"' : "";
-      return `<li${okCls}>${MARK[c]} ${M(o)}</li>`;
-    }).join("");
-    const expHtml = mode === "qa"
-      ? `<div class="ps-exp"><b>정답 ${MARK[it.a]}</b> · ${M(it.ex)}</div>`
-      : "";
-    bodyHtml += `<article class="ps-q"><p class="ps-qt"><span class="ps-n">${it.n}.</span>${M(it.q)}</p><ol class="ps-opts">${optsHtml}</ol>${expHtml}</article>`;
+    let lastSubj = -1;
+    for (const id of R.qids) {
+      const it = Q[id];
+      if (it.s !== lastSubj) {
+        lastSubj = it.s;
+        parts.push(`<div class="ps-subj">${escHtml(SUBJ[it.s] ? SUBJ[it.s].name : it.s + "과목")}</div>`);
+      }
+      const figHtml = it.fig ? `<div class="fig">${it.fig}</div>` : "";
+      const optsHtml = it.o.map((o, k) => {
+        const c = k + 1;
+        const okCls = (mode === "qa" && c === it.a) ? ' class="ok"' : "";
+        return `<li${okCls}>${MARK[c]} ${_renderMathHtml(o)}</li>`;
+      }).join("");
+      const expHtml = mode === "qa"
+        ? `<div class="ps-exp"><b>정답 ${MARK[it.a]}</b> · ${_renderMathHtml(it.ex)}</div>`
+        : "";
+      parts.push(`<article class="ps-q"><p class="ps-qt"><span class="ps-n">${it.n}.</span>${_renderMathHtml(it.q)}</p>${figHtml}<ol class="ps-opts">${optsHtml}</ol>${expHtml}</article>`);
+    }
   }
-  const ansSheet = mode === "q"
-    ? `<section class="ps-ans-sheet"><h3>빠른 정답표 · ${escHtml(R.label)} ${escHtml(R.note)}</h3><div class="ps-ans-grid">${R.qids.map(id => `<span>${Q[id].n}. ${MARK[Q[id].a]}</span>`).join("")}</div></section>`
+  let ansSheet = "";
+  if (mode === "q") {
+    const ansBlocks = rounds.map(R =>
+      `<div class="ps-ans-round">${multi ? `<h4>${escHtml(R.label)} (${escHtml(R.note)})</h4>` : ""}<div class="ps-ans-grid">${R.qids.map(id => `<span>${Q[id].n}. ${MARK[Q[id].a]}</span>`).join("")}</div></div>`
+    ).join("");
+    ansSheet = `<section class="ps-ans-sheet"><h3>빠른 정답표 · ${escHtml(scopeTitle)}</h3>${ansBlocks}</section>`;
+  }
+
+  const paperInner =
+    `<header class="ps-head"><div><h2>${escHtml(cname)} · ${escHtml(scopeTitle)}</h2><p>${mode === "qa" ? "문제 + 해설지" : "문제지 (하단 빠른 정답표 포함)"} · ${multi ? `${rounds.length}회차 ` : ""}총 ${fmt(totalQ)}문항</p></div><p>제작 · 이동현 · pasaeng1592@gmail.com</p></header>` +
+    `<div class="ps-cols">${parts.join("")}</div>${ansSheet}`;
+
+  const bulkHint = totalQ > 1500
+    ? ` <span style="color:var(--accent)">대용량(${fmt(totalQ)}문항)이므로 PDF 인쇄 대화상자 준비에 수 초가 걸릴 수 있습니다. 빠른 저장은 'TXT 파일' 또는 'HTML 시험지'를 이용하세요.</span>`
     : "";
 
   const sh = els("printSheet");
   sh.innerHTML =
     `<div class="print-bar">` +
-      `<span class="pb-title">${escHtml(CERT.name)} · ${escHtml(R.label)} ${escHtml(R.note)} (${mode === "qa" ? "문제+해설" : "문제지"})</span>` +
+      `<span class="pb-title">${escHtml(cname)} · ${escHtml(scopeTitle)} (${mode === "qa" ? "문제+해설" : "문제지"})</span>` +
       `<button class="btn quiet" id="psToggleMode" type="button">${mode === "qa" ? "문제만으로 보기" : "문제+해설로 보기"}</button>` +
       `<button class="btn" id="psPrintBtn" type="button">🖨️ PDF 저장 / 인쇄</button>` +
+      `<button class="btn quiet" id="psSaveTxtBtn" type="button">💾 TXT 파일 저장</button>` +
+      `<button class="btn quiet" id="psSaveHtmlBtn" type="button">💾 HTML 시험지 저장</button>` +
       `<button class="btn ghost" id="psCopyBtn" type="button">📋 텍스트 복사</button>` +
       `<button class="btn quiet" id="psCloseBtn" type="button">✕ 닫기</button>` +
       `<span class="pb-toast" id="psToast" aria-live="polite"></span>` +
-      `<p class="pb-note">인쇄 창에서 대상(프린터)을 <b>"PDF로 저장"</b>으로 선택하면 A4 2단 시험지 PDF로 저장됩니다.</p>` +
+      `<p class="pb-note">인쇄 창에서 대상(프린터)을 <b>"PDF로 저장"</b>으로 선택하면 A4 2단 시험지 PDF로 저장됩니다.${bulkHint}</p>` +
     `</div>` +
-    `<div class="print-paper">` +
-      `<header class="ps-head"><div><h2>${escHtml(CERT.name)} · ${escHtml(R.label)} ${escHtml(R.note)}</h2><p>${mode === "qa" ? "문제 + 해설지" : "문제지 (하단 빠른 정답표 포함)"} · 총 ${R.qids.length}문항</p></div><p>제작 · 이동현 · pasaeng1592@gmail.com</p></header>` +
-      `<div class="ps-cols">${bodyHtml}</div>${ansSheet}` +
-    `</div>`;
+    `<div class="print-paper">${paperInner}</div>`;
 
-  els("psToggleMode").onclick = () => openPrintSheet(rid, mode === "qa" ? "q" : "qa");
+  els("psToggleMode").onclick = () => reopenFn(mode === "qa" ? "q" : "qa");
   els("psPrintBtn").onclick = () => window.print();
+  els("psSaveTxtBtn").onclick = () => {
+    const txt = buildRoundsPlainText(rounds, scopeTitle, mode);
+    downloadBlobFile(fileBase + ".txt", "\ufeff" + txt, "text/plain;charset=utf-8");
+    els("psToast").textContent = "TXT 저장 시작!";
+  };
+  els("psSaveHtmlBtn").onclick = () => {
+    const doc = buildStandalonePrintHtml(paperInner, fileBase);
+    downloadBlobFile(fileBase + ".html", "\ufeff" + doc, "text/html;charset=utf-8");
+    els("psToast").textContent = "HTML 시험지 저장 시작!";
+  };
   els("psCopyBtn").onclick = async () => {
-    const txt = buildRoundPlainText(R, mode);
+    const txt = buildRoundsPlainText(rounds, scopeTitle, mode);
     let ok = false;
     try { await navigator.clipboard.writeText(txt); ok = true; }
     catch (e) {
@@ -1399,6 +1548,27 @@ function openPrintSheet(rid, mode) {
   sh.hidden = false;
   document.body.classList.add("printing-open");
   sh.scrollTop = 0;
+}
+function openPrintSheet(rid, mode) {
+  const R = ROUNDS.find(x => x.id === rid);
+  if (!R) return;
+  openPrintRounds([R], `${R.label} ${R.note}`, mode, m => openPrintSheet(rid, m));
+}
+function openBulkPrintSheet(scope, mode) {
+  const rounds = getBulkRounds(scope);
+  if (!rounds.length) return;
+  const scopeTitle = scope === "5y" ? "최신 5개년 기출" : "전체 기출";
+  openPrintRounds(rounds, scopeTitle, mode, m => openBulkPrintSheet(scope, m));
+}
+function downloadBulkTxt(scope, mode) {
+  const rounds = getBulkRounds(scope);
+  if (!rounds.length) return;
+  mode = mode === "qa" ? "qa" : "q";
+  const cname = _certTitle();
+  const scopeTitle = scope === "5y" ? "최신 5개년 기출" : "전체 기출";
+  const fileBase = `${cname}_${scopeTitle}_${mode === "qa" ? "문제해설" : "문제지"}`.replace(/\s+/g, "_");
+  const txt = buildRoundsPlainText(rounds, scopeTitle, mode);
+  downloadBlobFile(fileBase + ".txt", "\ufeff" + txt, "text/plain;charset=utf-8");
 }
 function closePrintSheet() {
   const sh = els("printSheet");
