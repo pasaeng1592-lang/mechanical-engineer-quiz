@@ -581,6 +581,7 @@ body.printing-open { overflow: hidden; }
     <div class="in">
       <button class="btn quiet" id="prev" type="button">이전</button>
       <button class="btn quiet" id="gridBtn" type="button" aria-expanded="false" aria-controls="grid">번호</button>
+      <button class="btn quiet" id="calcBtn" type="button" aria-expanded="false" aria-controls="calcPanel" title="공학용 계산기 열기/닫기">🧮 계산기</button>
       <button class="btn" id="next" type="button">다음</button>
     </div>
   </nav>
@@ -623,6 +624,7 @@ body.printing-open { overflow: hidden; }
 <section class="print-sheet" id="printSheet" hidden role="dialog" aria-modal="true" aria-label="PDF 시험지 미리보기"></section>
 
 <script src="./concepts.js"></script>
+<script src="./calc.js"></script>
 <script>
 const CERTS = {"mech_eng": {"key": "mech_eng", "name": "일반기계기사", "crumb": "일반기계기사 필기 · 공개 기출·복원 (2018~2026)", "ls": "mech-eng", "mockQ": 100, "mockMin": 150, "hasCut": true, "subjIds": [1, 2, 3, 4, 5], "subj": {"1": {"name": "재료역학", "short": "1과목 재료역학"}, "2": {"name": "기계열역학", "short": "2과목 열역학"}, "3": {"name": "기계유체역학", "short": "3과목 유체역학"}, "4": {"name": "기계재료 및 유압기기", "short": "4과목 재료·유압"}, "5": {"name": "기계제작법 및 기계동력학", "short": "5과목 제작법·동력학"}}, "goal": ["5과목 · 100문항 · 150분 (2024년 이후 개편 복원 회차는 4과목 · 80문항)", "과목마다 40점 미만이면 과락, 평균 60점 이상이면 합격", "1~20 재료역학 · 21~40 열역학 · 41~60 유체역학 · 61~80 재료·유압 · 81~100 제작법·동력학"], "roundNote": "2018~2022년 2회는 공식 공개 기출, 2022년 3회~2026년 3회는 CBT 기출복원 회차예요.", "mockDesc": "넣은 회차에서 과목마다 20문항씩 총 100문항을 무작위로 뽑아요. 끝까지 풀고 제출하면 과목별 점수와 과락 여부를 보여 줘요."}, "mech_ind": {"key": "mech_ind", "name": "기계설계산업기사", "crumb": "기계설계산업기사 필기 · 공개 기출 (2015~2020)", "ls": "mech-ind", "mockQ": 80, "mockMin": 120, "hasCut": true, "subjIds": [1, 2, 3, 4], "subj": {"1": {"name": "기계가공법 및 안전관리", "short": "1과목 기계가공법"}, "2": {"name": "기계제도", "short": "2과목 기계제도"}, "3": {"name": "기계설계 및 기계재료", "short": "3과목 설계·재료"}, "4": {"name": "컴퓨터응용설계", "short": "4과목 CAD"}}, "goal": ["4과목 · 80문항 · 120분, 과목마다 20문항 (CBT)", "과목마다 40점 미만이면 과락, 평균 60점 이상이면 합격", "1과목 기계가공법 및 안전관리 · 2과목 기계제도 · 3과목 기계설계 및 기계재료 · 4과목 컴퓨터응용설계"], "roundNote": "번호는 원래 시험 번호예요. 1~20 기계가공법 · 21~40 기계제도 · 41~60 기계설계·재료 · 61~80 컴퓨터응용설계.", "mockDesc": "넣은 회차에서 과목마다 20문항씩 총 80문항을 무작위로 뽑아요. 끝까지 풀고 제출하면 과목별 점수와 과락 여부를 보여 줘요."}, "mech_tech": {"key": "mech_tech", "name": "전산응용기계제도기능사", "crumb": "전산응용기계제도기능사 필기 · 공개 기출 (2011~2016)", "ls": "mech-tech", "mockQ": 60, "mockMin": 60, "hasCut": false, "subjIds": [1, 2, 3], "subj": {"1": {"name": "1구간 (1~20번)", "short": "1~20번"}, "2": {"name": "2구간 (21~40번)", "short": "21~40번"}, "3": {"name": "3구간 (41~60번)", "short": "41~60번"}}, "goal": ["전과목 혼합 · 60문항 · 60분 (CBT)", "과락 없이 총점 60점(36문항) 이상이면 합격", "기계재료 및 요소 · 기계가공법 및 안전관리 · 기계제도(CAD) 통합 출제"], "roundNote": "전산응용기계제도기능사는 전과목 혼합 60문항으로 출제돼요. 구간별 탭에서 20문항씩 나누어 풀 수도 있어요.", "mockDesc": "넣은 회차 전체에서 60문항을 무작위로 뽑아요. 과락 없이 총점 60점 이상이면 합격이에요."}};
 const IMGS = {};
@@ -993,7 +995,7 @@ function leave(tab) {
   showHome();
 }
 function showHome() {
-  els("play").hidden = true; els("result").hidden = true; els("home").hidden = false;
+  els("play").hidden = true; if (window.CBTCalc) window.CBTCalc.close(); els("result").hidden = true; els("home").hidden = false;
   setTab(TAB);
   renderHome(); window.scrollTo(0, 0);
 }
@@ -1070,7 +1072,7 @@ function finishMock() {
   if (wrong.length) els("againWrong").onclick = () => startSession("practice", "오답 노트", "모의고사 틀린 문제", wrong);
 }
 function showResult(h) {
-  els("play").hidden = true; els("home").hidden = true;
+  els("play").hidden = true; if (window.CBTCalc) window.CBTCalc.close(); els("home").hidden = true;
   const r = els("result"); r.hidden = false; r.innerHTML = h;
   setNav();
   els("toHome").onclick = showHome;
@@ -1296,6 +1298,7 @@ els("resumeGo").onclick = () => {
 };
 els("resumeDrop").onclick = () => { lsDel(LS.s); renderHome(); };
 document.addEventListener("keydown", e => {
+  if ((els("aiModal") && !els("aiModal").hidden) || (els("calcPanel") && !els("calcPanel").hidden) || (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) return;
   if (!els("aiModal").hidden) { if (e.key === "Escape") closeAIModal(); return; }
   if (els("play").hidden || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key >= "1" && e.key <= "4") choose(+e.key);
