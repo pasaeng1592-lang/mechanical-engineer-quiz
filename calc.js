@@ -4,6 +4,13 @@
 
   if (window.CBTCalc) return;
 
+  /* 북마크·형광펜·부가기능 탭(tools.js)을 함께 불러온다. 못 불러와도 계산기 버튼은 그대로 남는다. */
+  if (document.currentScript) {
+    const tools = document.createElement("script");
+    tools.src = new URL("tools.js", document.currentScript.src).href;
+    document.head.appendChild(tools);
+  }
+
   /* ---------- 스타일 주입 (기존 교과서 테마 라이트/다크 변수 100% 공유) ---------- */
   const CALC_CSS = `
 .navbar .in.has-calc { grid-template-columns: 1fr auto auto 1.35fr; }
