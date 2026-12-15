@@ -159,7 +159,7 @@ button.chip.ct-star { min-height: 32px; }
   const COLORS = [["y", "노랑"], ["g", "초록"], ["p", "분홍"], ["b", "파랑"]];
   const PREF = "cbt-tools-pref-v1";
   const API_KEY_LS = "gas-gemini-api-key-v1";
-  const MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+  const MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
   let apiTab = "guide";
 
   function cleanApiKey(k) {
@@ -188,20 +188,51 @@ button.chip.ct-star { min-height: 32px; }
     const m = pref.model || "auto";
     return m !== "auto" && MODELS.includes(m) ? [m] : MODELS.slice();
   }
+  function isModelFallbackErr(status, rawMsg) {
+    const low = String(rawMsg || "").toLowerCase();
+    if (low.includes("api key not valid") || low.includes("api_key_invalid")) return false;
+    return status === 404 || status === 429 || status === 503 ||
+      /no longer available|not found|not supported|deprecated|retired|unavailable/i.test(low);
+  }
+  async function discoverFlashModels(key, triedSet) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const items = (data && Array.isArray(data.models) ? data.models : [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+        .map(m => String(m.name || "").replace(/^models\//, ""))
+        .filter(name => /^gemini-/i.test(name) && !/embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|image/i.test(name) && (!triedSet || !triedSet.has(name)));
+      const score = name => {
+        const ver = name.match(/gemini-(\d+)(?:\.(\d+))?/i);
+        const major = ver ? Number(ver[1]) : 0;
+        const minor = ver && ver[2] ? Number(ver[2]) : 0;
+        const tier = /flash-lite/i.test(name) ? 3 : (/flash/i.test(name) ? 2 : 1);
+        return major * 1000 + minor * 10 + tier;
+      };
+      items.sort((a, b) => score(b) - score(a));
+      return items.slice(0, 2);
+    } catch (e) {
+      return [];
+    }
+  }
   function diagnoseApiError(status, rawMsg) {
     const msg = String(rawMsg || "");
     const low = msg.toLowerCase();
     if (!status && (low.includes("failed to fetch") || low.includes("networkerror") || low.includes("load failed"))) {
       return "네트워크 연결에 실패했어요. 인터넷 연결, 사내 방화벽, VPN 또는 광고차단기(AdGuard 등)가 Google API(generativelanguage.googleapis.com)를 막고 있지 않은지 확인해 주세요.";
     }
+    if (low.includes("no longer available") || low.includes("deprecated") || low.includes("retired")) {
+      return "선택한 구버전 모델이 신규 API 키에서 종료되었어요. [키 설정·진단]에서 사용 모델을 '자동(추천)' 또는 'gemini-3.5-flash-lite'로 바꾸고 다시 시도해 주세요.";
+    }
     if (low.includes("api key not valid") || low.includes("api_key_invalid") || (status === 400 && low.includes("key"))) {
       return "API 키 형식이 맞지 않거나 폐기된 키예요. 프로젝트 이름/ID가 아니라 'AIza...'로 시작하는 39자리 키를 앞뒤 공백·따옴표 없이 다시 복사해 주세요.";
     }
     if (status === 429 && (low.includes("limit: 0") || low.includes("limit:0"))) {
-      return "무료 할당량이 0(limit: 0)으로 설정된 상태예요. Google AI Studio(ai.dev/usage)에서 무료 등급 활성화 여부를 확인하거나, [키 설정·진단]에서 모델을 'gemini-2.5-flash-lite'로 바꾸거나 Google Cloud 결제 프로필(신원 확인용, 무료 한도 내 미청구)을 연결해 주세요.";
+      return "무료 할당량이 0(limit: 0)으로 설정된 상태예요. Google AI Studio(ai.dev/usage)에서 무료 등급 활성화 여부를 확인하거나, [키 설정·진단]에서 모델을 'gemini-3.5-flash-lite'로 바꾸거나 Google Cloud 결제 프로필(신원 확인용, 무료 한도 내 미청구)을 연결해 주세요.";
     }
     if (status === 429 || low.includes("quota") || low.includes("resource_exhausted") || low.includes("rate limit")) {
-      return "분당 또는 하루 무료 사용 한도를 잠시 넘겼어요. 30초~1분 뒤 다시 시도하거나, [키 설정·진단]에서 모델을 'gemini-2.5-flash-lite'로 바꿔 보세요.";
+      return "분당 또는 하루 무료 사용 한도를 잠시 넘겼어요. 30초~1분 뒤 다시 시도하거나, [키 설정·진단]에서 모델을 'gemini-3.5-flash-lite'로 바꿔 보세요.";
     }
     if (status === 403 || low.includes("permission_denied") || low.includes("disabled") || low.includes("referer") || low.includes("referrer")) {
       return "이 API 키에 사용 권한이 없거나 차단되어 있어요. Google Cloud Console에서 만든 키는 'Generative Language API'가 꺼져 있거나 리퍼러 제한에 걸릴 수 있으니, Google AI Studio(aistudio.google.com/apikey)에서 새 키를 발급해 주세요.";
@@ -226,10 +257,14 @@ button.chip.ct-star { min-height: 32px; }
       e.status = 400; e.raw = "Invalid key format"; e.tab = "guide";
       throw e;
     }
+    const autoMode = !pref.model || pref.model === "auto" || !MODELS.includes(pref.model);
     const list = modelList();
+    const tried = new Set();
+    let discovered = false;
     let lastStatus = 0, lastRaw = "";
     for (let i = 0; i < list.length; i++) {
       const mdl = list[i];
+      tried.add(mdl);
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(key)}`, {
           method: "POST",
@@ -241,7 +276,14 @@ button.chip.ct-star { min-height: 32px; }
         if (!res.ok) {
           lastStatus = res.status;
           lastRaw = (data && data.error && data.error.message) ? data.error.message : `HTTP ${res.status}`;
-          if ((res.status === 404 || res.status === 429 || res.status === 503) && i + 1 < list.length) continue;
+          if (isModelFallbackErr(res.status, lastRaw)) {
+            if (i + 1 < list.length) continue;
+            if (autoMode && !discovered) {
+              discovered = true;
+              const extra = await discoverFlashModels(key, tried);
+              if (extra.length) { list.push(...extra); continue; }
+            }
+          }
           const e = new Error(diagnoseApiError(lastStatus, lastRaw));
           e.status = lastStatus; e.raw = lastRaw; e.tab = "trouble";
           throw e;
@@ -752,11 +794,12 @@ button.chip.ct-star { min-height: 32px; }
           `<div class="ct-api-card"><h4>자주 겪는 오류 원인 &amp; 해결 방법</h4>` +
             `<ul class="ct-api-list">` +
               `<li><b>① <code>400 / API key not valid</code></b><br>키 앞뒤에 공백·따옴표가 들어갔거나, <code>AIza...</code> 키 대신 <b>프로젝트 이름/번호</b>를 넣었거나, 이미 삭제된 키입니다. 새 키를 복사해 다시 붙여넣어 주세요.</li>` +
-              `<li><b>② <code>429 / Quota exceeded (limit: 0)</code></b><br>최근 일부 신규 프로젝트는 무료 등급이라도 기본 할당량이 <b>0</b>으로 잡힐 수 있어요. <a href="https://ai.dev/usage?tab=rate-limit" target="_blank" rel="noopener">ai.dev/usage</a>에서 할당량을 확인하거나, <b>키 설정·진단</b>에서 모델을 <code>gemini-2.5-flash-lite</code>로 바꾸거나, Google Cloud에서 결제 프로필(무료 한도 내 과금 없음·신원 확인용)을 연결하면 풀립니다.</li>` +
-              `<li><b>③ <code>429 / 한도 초과</code> (잠시 후 재시도)</b><br>짧은 시간에 질문을 여러 번 보내 분당 무료 한도에 걸린 경우예요. 30초~1분 뒤 다시 누르거나 경량 모델로 바꿔 보세요.</li>` +
-              `<li><b>④ <code>403 / API 비활성화 · 리퍼러 차단</code></b><br>Google Cloud Console에서 만든 키에 <code>Generative Language API</code>가 꺼져 있거나 웹사이트 주소 제한에 걸린 경우예요. AI Studio에서 새 키를 만들어 주세요.</li>` +
-              `<li><b>⑤ 학교·회사 계정 / 연령 제한</b><br>Workspace 계정은 AI Studio 접근이나 키 생성이 막혀 있을 수 있어요. 개인 <code>@gmail.com</code> 계정을 쓰세요.</li>` +
-              `<li><b>⑥ <code>Failed to fetch</code> / 응답 없음</b><br>사내·학교 방화벽, VPN, 또는 브라우저 광고차단기(AdGuard 등)가 <code>generativelanguage.googleapis.com</code> 통신을 막고 있는지 확인해 주세요.</li>` +
+              `<li><b>② <code>429 / Quota exceeded (limit: 0)</code></b><br>최근 일부 신규 프로젝트는 무료 등급이라도 기본 할당량이 <b>0</b>으로 잡힐 수 있어요. <a href="https://ai.dev/usage?tab=rate-limit" target="_blank" rel="noopener">ai.dev/usage</a>에서 할당량을 확인하거나, <b>키 설정·진단</b>에서 모델을 <code>gemini-3.5-flash-lite</code>로 바꾸거나, Google Cloud에서 결제 프로필(무료 한도 내 과금 없음·신원 확인용)을 연결하면 풀립니다.</li>` +
+              `<li><b>③ <code>404 / 400 (no longer available to new users)</code></b><br>Google이 신규 API 키에서 구버전 모델(<code>gemini-2.5-flash</code> 등)을 종료해 발생하는 오류예요. <b>키 설정·진단</b>에서 사용 모델을 <code>자동(추천)</code> 또는 <code>gemini-3.5-flash-lite</code>로 두고 브라우저 강력 새로고침(<code>Ctrl+F5</code>) 후 다시 시도하면 해결돼요.</li>` +
+              `<li><b>④ <code>429 / 한도 초과</code> (잠시 후 재시도)</b><br>짧은 시간에 질문을 여러 번 보내 분당 무료 한도에 걸린 경우예요. 30초~1분 뒤 다시 누르거나 경량 모델로 바꿔 보세요.</li>` +
+              `<li><b>⑤ <code>403 / API 비활성화 · 리퍼러 차단</code></b><br>Google Cloud Console에서 만든 키에 <code>Generative Language API</code>가 꺼져 있거나 웹사이트 주소 제한에 걸린 경우예요. AI Studio에서 새 키를 만들어 주세요.</li>` +
+              `<li><b>⑥ 학교·회사 계정 / 연령 제한</b><br>Workspace 계정은 AI Studio 접근이나 키 생성이 막혀 있을 수 있어요. 개인 <code>@gmail.com</code> 계정을 쓰세요.</li>` +
+              `<li><b>⑦ <code>Failed to fetch</code> / 응답 없음</b><br>사내·학교 방화벽, VPN, 또는 브라우저 광고차단기(AdGuard 등)가 <code>generativelanguage.googleapis.com</code> 통신을 막고 있는지 확인해 주세요.</li>` +
             `</ul>` +
           `</div>` +
           `<div class="ct-api-btns">` +
@@ -766,7 +809,7 @@ button.chip.ct-star { min-height: 32px; }
         `<div class="ct-api-sec" id="ctApiPane-policy" role="tabpanel" aria-labelledby="ctApiTab-policy" hidden>` +
           `<div class="ct-api-card"><h4>요금 · 무료 한도 · 자동 폴백</h4>` +
             `<ul class="ct-api-list">` +
-              `<li><b>자동 모델 폴백</b>: 기본 설정은 <code>gemini-2.5-flash</code>로 먼저 질문하고, 일시 혼잡·한도(429/404) 시 <code>gemini-2.5-flash-lite</code> → <code>gemini-2.0-flash</code> 순으로 자동 전환해요.</li>` +
+              `<li><b>자동 모델 폴백</b>: 기본 설정은 <code>gemini-3.5-flash-lite</code>로 먼저 질문하고, 일시 혼잡·종료(404/429/503) 시 <code>gemini-3.5-flash</code> → 계정에서 사용 가능한 최신 모델 자동 탐색 순으로 자동 전환해요.</li>` +
               `<li><b>신용카드 없이 무료 시작</b>: Google AI Studio 무료 등급(Free Tier)은 별도 유료 결제에 연결하지 않는 한 요금이 청구되지 않아요. (단, 일부 신규 계정은 Google 정책상 결제 프로필 확인이 필요할 수 있음)</li>` +
               `<li><b>무료 등급 안내</b>: 무료 등급에서 보낸 질문 내용은 Google 정책에 따라 품질 개선에 활용될 수 있어요.</li>` +
             `</ul>` +
@@ -792,10 +835,11 @@ button.chip.ct-star { min-height: 32px; }
             `<div class="ct-api-row">` +
               `<label for="ctApiModel">사용 모델</label>` +
               `<select class="ct-api-select" id="ctApiModel">` +
-                `<option value="auto">자동 (추천: 2.5 Flash → Flash-Lite → 2.0 Flash)</option>` +
-                `<option value="gemini-2.5-flash">gemini-2.5-flash (기본)</option>` +
-                `<option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (경량·할당량 여유)</option>` +
-                `<option value="gemini-2.0-flash">gemini-2.0-flash (대체)</option>` +
+                `<option value="auto">자동 (추천: 3.5 Flash-Lite → 3.5 Flash → 자동 탐색)</option>` +
+                `<option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (최신·신규 키 기본 추천)</option>` +
+                `<option value="gemini-3.5-flash">gemini-3.5-flash (최신 표준)</option>` +
+                `<option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (기존 계정 경량)</option>` +
+                `<option value="gemini-2.5-flash">gemini-2.5-flash (기존 계정 호환)</option>` +
               `</select>` +
             `</div>` +
             `<div class="ct-api-btns">` +
