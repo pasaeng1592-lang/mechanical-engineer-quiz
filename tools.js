@@ -1,4 +1,4 @@
-/* 국가기술자격 CBT 공용 부가기능: 북마크 · 형광펜 · 계산기를 화면 아래 구석의 "부가기능" 탭에 모은다.
+/* 국가기술자격 CBT 공용 부가기능: 북마크 · 형광펜 · 시험 타이머 · 계산기를 화면 아래 구석의 "부가기능" 탭에 모은다.
    calc.js가 이 파일을 불러온다. 각 사이트 index.html의 전역(S, Q, CUR_SITE_ID, CUR_KEY, renderQ …)을 그대로 쓴다. */
 (function () {
   "use strict";
@@ -47,6 +47,28 @@ body.ct-left .calc-panel { right: auto; left: 16px; }
 .ct-penbtn { min-height: 32px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
 .ct-penbtn:hover { border-color: var(--accent); color: var(--accent); }
 .ct-penbtn[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+
+.ct-timer {
+  width: 236px; padding: 12px; display: grid; gap: 8px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .22);
+}
+.ct-th { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ct-tbadge { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ct-tclose { min-width: 28px; min-height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
+.ct-tclose:hover { border-color: var(--accent); color: var(--accent); }
+.ct-tdisp { text-align: center; font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 0.03em; line-height: 1.15; padding: 4px 0; }
+.ct-tdisp.low, .ct-fab.low { color: #d9480f; border-color: #d9480f; }
+.ct-tdisp.done { color: #c92a2a; }
+.ct-tmsg { min-height: 16px; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+.ct-tmsg.done { color: #c92a2a; }
+.ct-trow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ct-tquick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.ct-tbtn { min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font-size: 13px; font-weight: 700; }
+.ct-tbtn:hover { border-color: var(--accent); color: var(--accent); }
+.ct-tbtn.pri { background: var(--accent); border-color: var(--accent); color: var(--card); }
+.ct-tbtn.pri:hover { opacity: .92; color: var(--card); }
+.ct-tquick .ct-tbtn { min-height: 30px; padding: 2px 4px; font-size: 11.5px; font-weight: 600; }
 
 :root { --ct-y: rgba(255, 221, 51, .55); --ct-g: rgba(92, 214, 125, .45); --ct-p: rgba(255, 122, 182, .42); --ct-b: rgba(92, 176, 255, .42); }
 mark.ct-hl { color: inherit; background: var(--ct-c); border-radius: 2px; padding: 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -108,7 +130,11 @@ button.chip.ct-star { min-height: 32px; }
   const storeKey = () => "cbt-tools-v1-" + CUR_SITE_ID + (typeof CUR_KEY === "string" ? "-" + CUR_KEY : "");
   function load() {
     const d = readJSON(storeKey()) || {};
-    return { b: d.b && typeof d.b === "object" ? d.b : {}, h: d.h && typeof d.h === "object" ? d.h : {} };
+    return {
+      b: d.b && typeof d.b === "object" ? d.b : {},
+      h: d.h && typeof d.h === "object" ? d.h : {},
+      t: d.t && typeof d.t === "object" ? d.t : null
+    };
   }
   /* 다른 탭에서 바꾼 내용을 덮어쓰지 않도록 매번 다시 읽고 고친다 */
   function change(fn) { const d = load(); fn(d); writeJSON(storeKey(), d); }
@@ -119,6 +145,135 @@ button.chip.ct-star { min-height: 32px; }
   const playing = () => typeof S !== "undefined" && S && !$("play").hidden;
   const curId = () => (playing() ? S.list[S.i] : null);
   const toHtml = s => (typeof M === "function" ? M(s) : String(s == null ? "" : s));
+
+  /* ---------- 시험 타이머 (종목별 실제 시험 시간 기준) ---------- */
+  const SITE_EXAM = {
+    safety: { min: 150, name: "산업안전기사" },
+    hazmat: { min: 90, name: "위험물산업기사" }
+  };
+  let timerTickId = 0;
+
+  function examInfo() {
+    if (typeof CERT !== "undefined" && CERT && Number(CERT.mockMin) > 0) {
+      return { min: Number(CERT.mockMin), name: CERT.name || "" };
+    }
+    return SITE_EXAM[CUR_SITE_ID] || { min: 60, name: "" };
+  }
+  const fmtSec = sec => {
+    const s = Math.max(0, Math.floor(sec));
+    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  };
+  function readTimer() {
+    const defSec = examInfo().min * 60;
+    const raw = load().t;
+    if (!raw) return { totalSec: defSec, leftSec: defSec, running: false, endAt: 0 };
+    const totalSec = Number(raw.totalSec) > 0 ? Math.round(raw.totalSec) : defSec;
+    let leftSec = Number(raw.leftSec) >= 0 ? Math.round(raw.leftSec) : totalSec;
+    let running = !!raw.running;
+    let endAt = Number(raw.endAt) || 0;
+    if (running && endAt > 0) {
+      leftSec = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      if (leftSec <= 0) {
+        running = false; endAt = 0;
+        change(d => { d.t = { totalSec, leftSec: 0, running: false, endAt: 0 }; });
+        beepTimer();
+      }
+    }
+    return { totalSec, leftSec, running, endAt };
+  }
+  function saveTimer(t) {
+    change(d => { d.t = { totalSec: t.totalSec, leftSec: t.leftSec, running: !!t.running, endAt: t.endAt || 0 }; });
+  }
+  function beepTimer() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      [0, 0.22, 0.44].forEach(off => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "sine"; o.frequency.value = 880;
+        g.gain.setValueAtTime(0.08, ctx.currentTime + off);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + off + 0.16);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + off); o.stop(ctx.currentTime + off + 0.17);
+      });
+    } catch (e) {}
+  }
+  function ensureTimerInterval(running) {
+    if (running && !timerTickId) {
+      timerTickId = setInterval(syncTimerUI, 500);
+    } else if (!running && timerTickId) {
+      clearInterval(timerTickId);
+      timerTickId = 0;
+    }
+  }
+  function toggleTimerRun() {
+    const t = readTimer();
+    if (t.running) {
+      saveTimer({ totalSec: t.totalSec, leftSec: t.leftSec, running: false, endAt: 0 });
+    } else {
+      const base = t.leftSec > 0 ? t.leftSec : t.totalSec;
+      saveTimer({ totalSec: t.totalSec, leftSec: base, running: true, endAt: Date.now() + base * 1000 });
+    }
+    syncTimerUI();
+  }
+  function resetTimer(min) {
+    const info = examInfo();
+    const sec = Math.max(60, Math.min(300 * 60, Math.round((min || info.min) * 60)));
+    saveTimer({ totalSec: sec, leftSec: sec, running: false, endAt: 0 });
+    syncTimerUI();
+  }
+  function adjustTimer(deltaMin) {
+    const t = readTimer();
+    const nextLeft = Math.max(60, Math.min(300 * 60, t.leftSec + deltaMin * 60));
+    const nextTotal = Math.max(t.totalSec, nextLeft);
+    saveTimer({
+      totalSec: nextTotal,
+      leftSec: nextLeft,
+      running: t.running,
+      endAt: t.running ? Date.now() + nextLeft * 1000 : 0
+    });
+    syncTimerUI();
+  }
+  function setTimerBox(open) {
+    if (!$("ctTimerBox")) return;
+    $("ctTimerBox").hidden = !open;
+    if (open) setTray(false);
+    syncTimerUI();
+  }
+  function syncTimerUI() {
+    if (!$("ctTimerBox")) return;
+    const info = examInfo();
+    const t = readTimer();
+    ensureTimerInterval(t.running);
+
+    const low = t.leftSec > 0 && t.leftSec < 600 && (t.running || t.leftSec < t.totalSec);
+    const done = t.leftSec === 0;
+    $("ctTLabel").textContent = `${info.name ? info.name + " · " : ""}${info.min}분`;
+    $("ctTFull").textContent = `실전 ${info.min}분`;
+    $("ctTDisp").textContent = fmtSec(t.leftSec);
+    $("ctTDisp").classList.toggle("low", low);
+    $("ctTDisp").classList.toggle("done", done);
+    $("ctTStart").textContent = t.running ? "일시정지" : (done ? "다시 시작" : (t.leftSec < t.totalSec ? "계속" : "시작"));
+
+    const msg = $("ctTMsg");
+    msg.classList.toggle("done", done);
+    msg.textContent = done ? "시험 시간이 종료되었어요!" : (t.running ? "측정 중…" : (t.leftSec < t.totalSec ? "일시정지됨" : `실전 기준 ${info.min}분`));
+
+    if ($("ctTimerBtn")) {
+      const active = t.running || t.leftSec < t.totalSec;
+      $("ctTimerBtn").setAttribute("aria-pressed", String(!$("ctTimerBox").hidden || t.running));
+      $("ctTimerBtn").querySelector("small").textContent = active ? fmtSec(t.leftSec) : `${info.min}분 · T`;
+    }
+    const fab = $("ctFab");
+    if (fab) {
+      const showClockOnFab = $("ctTimerBox").hidden && (t.running || (t.leftSec > 0 && t.leftSec < t.totalSec) || done);
+      fab.classList.toggle("low", showClockOnFab && (low || done));
+      fab.innerHTML = showClockOnFab
+        ? `<span aria-hidden="true">⏱️</span>${fmtSec(t.leftSec)}`
+        : `<span aria-hidden="true">🧰</span>부가기능`;
+    }
+  }
 
   /* ---------- 북마크 ---------- */
   const marked = id => !!load().b[id];
@@ -377,8 +532,16 @@ button.chip.ct-star { min-height: 32px; }
         `<button class="ct-item" id="ctBm" type="button"><span aria-hidden="true">🔖</span><span>이 문제 북마크</span><small></small></button>` +
         `<button class="ct-item" id="ctBmList" type="button"><span aria-hidden="true">📑</span><span>북마크 모아보기</span><small></small></button>` +
         `<button class="ct-item" id="ctPenBtn" type="button"><span aria-hidden="true">🖍️</span><span>형광펜</span><small></small></button>` +
+        `<button class="ct-item" id="ctTimerBtn" type="button"><span aria-hidden="true">⏱️</span><span>시험 타이머</span><small></small></button>` +
         `<button class="ct-item" id="ctCalc" type="button"><span aria-hidden="true">🧮</span><span>공학용 계산기</span><small></small></button>` +
         `<button class="ct-item ct-side" id="ctSide" type="button"><span aria-hidden="true">↔</span><span></span></button>` +
+      `</div>` +
+      `<div class="ct-timer" id="ctTimerBox" role="group" aria-label="시험 타이머" hidden>` +
+        `<div class="ct-th"><span class="ct-tbadge" id="ctTLabel"></span><button class="ct-tclose" id="ctTClose" type="button">접기</button></div>` +
+        `<div class="ct-tdisp" id="ctTDisp">00:00</div>` +
+        `<div class="ct-tmsg" id="ctTMsg"></div>` +
+        `<div class="ct-trow"><button class="ct-tbtn pri" id="ctTStart" type="button">시작</button><button class="ct-tbtn" id="ctTReset" type="button">초기화</button></div>` +
+        `<div class="ct-tquick"><button class="ct-tbtn" id="ctTFull" type="button"></button><button class="ct-tbtn" id="ctT30" type="button">30분</button><button class="ct-tbtn" id="ctTMinus" type="button">-5분</button><button class="ct-tbtn" id="ctTPlus" type="button">+5분</button></div>` +
       `</div>` +
       `<div class="ct-pen" id="ctPen" role="group" aria-label="형광펜 도구" hidden>` +
         COLORS.map(([k, n]) => `<button class="ct-color ct-${k}" type="button" data-color="${k}" aria-label="${n} 형광펜" title="${n}"></button>`).join("") +
@@ -405,6 +568,14 @@ button.chip.ct-star { min-height: 32px; }
     $("ctBm").onclick = () => toggleBookmark(curId());
     $("ctBmList").onclick = openList;
     $("ctPenBtn").onclick = () => { setPen(!pen); setTray(false); };
+    $("ctTimerBtn").onclick = () => setTimerBox(true);
+    $("ctTClose").onclick = () => setTimerBox(false);
+    $("ctTStart").onclick = toggleTimerRun;
+    $("ctTReset").onclick = () => resetTimer();
+    $("ctTFull").onclick = () => resetTimer(examInfo().min);
+    $("ctT30").onclick = () => resetTimer(30);
+    $("ctTMinus").onclick = () => adjustTimer(-5);
+    $("ctTPlus").onclick = () => adjustTimer(5);
     $("ctCalc").onclick = () => { setTray(false); if (window.CBTCalc) window.CBTCalc.toggle(); };
     $("ctSide").onclick = () => { pref.side = pref.side === "left" ? "right" : "left"; savePref(); syncTray(); };
     $("ctErase").onclick = () => { eraser = !eraser; syncTray(); };
@@ -422,8 +593,10 @@ button.chip.ct-star { min-height: 32px; }
   function setTray(open) {
     $("ctTray").hidden = !open;
     $("ctFab").setAttribute("aria-expanded", String(open));
-    if (open) syncTray();
-    else $("ctPen").hidden = !pen;
+    if (open) {
+      if ($("ctTimerBox")) $("ctTimerBox").hidden = true;
+      syncTray();
+    } else $("ctPen").hidden = !pen;
   }
   function syncTray() {
     const id = curId(), open = !$("ctTray").hidden;
@@ -436,6 +609,7 @@ button.chip.ct-star { min-height: 32px; }
     $("ctPen").hidden = !pen || open;
     $("ctErase").setAttribute("aria-pressed", String(eraser));
     for (const b of document.querySelectorAll("#ctPen [data-color]")) b.setAttribute("aria-pressed", String(!eraser && b.dataset.color === pref.color));
+    syncTimerUI();
   }
 
   /* ---------- 기존 화면에 연결 ---------- */
@@ -458,9 +632,11 @@ button.chip.ct-star { min-height: 32px; }
       if (($("aiModal") && !$("aiModal").hidden) || ($("printSheet") && !$("printSheet").hidden)) return;
       if (e.key === "Escape") {
         if (!$("ctTray").hidden) { setTray(false); $("ctFab").focus(); }
+        else if ($("ctTimerBox") && !$("ctTimerBox").hidden) { setTimerBox(false); $("ctFab").focus(); }
         else if (pen && (!$("calcPanel") || $("calcPanel").hidden)) setPen(false);
         return;
       }
+      if (e.code === "KeyT") { setTimerBox($("ctTimerBox").hidden); return; }
       if (!curId()) return;
       if (e.code === "KeyB") toggleBookmark(curId());
       else if (e.code === "KeyH") setPen(!pen);
@@ -476,11 +652,12 @@ button.chip.ct-star { min-height: 32px; }
     after("renderGrid", markGrid);
     after("showHome", () => { setPen(false); setTray(false); });
     after("showResult", () => { setPen(false); setTray(false); });
+    after("loadCert", () => { syncTray(); syncTimerUI(); });
     if (playing()) { syncStar(); paint(); }
     syncTray();
   }
 
-  window.CBTTools = { openBookmarks: openList };
+  window.CBTTools = { openBookmarks: openList, toggleTimer: () => setTimerBox($("ctTimerBox") && $("ctTimerBox").hidden) };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
