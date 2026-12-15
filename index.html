@@ -1089,11 +1089,96 @@ const AI_KEY_LS = "gas-gemini-api-key-v1";
 function escHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
-function renderMdLite(s) {
-  return escHtml(s)
-    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\n/g, "<br>");
+/* ---------- Gemini 답변 표시: 간단한 마크다운 + 수식 기호 변환 ---------- */
+const TEX_SYM = {
+  rightarrow: "→", to: "→", longrightarrow: "⟶", leftarrow: "←", gets: "←", Rightarrow: "⇒", Leftarrow: "⇐",
+  leftrightarrow: "↔", Leftrightarrow: "⇔", Longrightarrow: "⟹", uparrow: "↑", downarrow: "↓", mapsto: "↦",
+  times: "×", div: "÷", cdot: "·", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠",
+  approx: "≈", simeq: "≃", sim: "~", equiv: "≡", propto: "∝", infty: "∞", circ: "°", degree: "°", prime: "′",
+  in: "∈", notin: "∉", subset: "⊂", cup: "∪", cap: "∩", forall: "∀", exists: "∃", neg: "¬", land: "∧", lor: "∨",
+  therefore: "∴", because: "∵", sum: "Σ", prod: "Π", int: "∫", oint: "∮", partial: "∂", nabla: "∇",
+  angle: "∠", perp: "⊥", parallel: "∥", triangle: "△", square: "□", checkmark: "✓", star: "★", bullet: "•",
+  ldots: "…", cdots: "⋯", dots: "…", quad: " ", qquad: "  ", log: " log ", ln: " ln ", sin: " sin ", cos: " cos ", tan: " tan ",
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
+  kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ",
+  varphi: "φ", chi: "χ", psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Pi: "Π",
+  Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω"
+};
+function texToHtml(t) {
+  let s = escHtml(t).trim();
+  for (let k = 0; k < 3; k++) s = s.replace(/\\(?:text|mathrm|mathbf|textbf|mathit|textit|operatorname|boldsymbol|mbox)\s*\{([^{}]*)\}/g, "$1");
+  s = s.replace(/\\(?:displaystyle|left|right|bigg|Bigg|big|Big)(?![A-Za-z])/g, "");
+  const wrap = x => (/^[\w.°%′]+$/.test(x.trim()) ? x.trim() : "(" + x.trim() + ")");
+  for (let k = 0; k < 3; k++) s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (m, a, b) => wrap(a) + "/" + wrap(b));
+  s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, (m, a) => "√" + wrap(a));
+  s = s.replace(/\^\s*\{?\s*\\circ\s*\}?/g, "°");
+  s = s.replace(/\\([A-Za-z]+)/g, (m, n) => (Object.prototype.hasOwnProperty.call(TEX_SYM, n) ? TEX_SYM[n] : n));
+  s = s.replace(/\\[,;:! ]/g, " ").replace(/\\([%#_{}$|]|&amp;)/g, "$1");
+  s = s.replace(/\^\{([^{}]*)\}/g, "<sup>$1</sup>").replace(/\^(-?[0-9A-Za-z+′])/g, "<sup>$1</sup>");
+  s = s.replace(/_\{([^{}]*)\}/g, "<sub>$1</sub>").replace(/_([0-9A-Za-z])/g, "<sub>$1</sub>");
+  return s.replace(/[{}]/g, "").replace(/ {2,}/g, " ").trim();
+}
+function renderMdLite(src) {
+  const math = [];
+  const keep = html => "\u0000" + (math.push(html) - 1) + "\u0000";
+  let s = String(src || "").replace(/\r\n?/g, "\n");
+  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (m, t) => keep('<span style="display:block;text-align:center;margin:4px 0">' + texToHtml(t) + "</span>"))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (m, t) => keep('<span style="display:block;text-align:center;margin:4px 0">' + texToHtml(t) + "</span>"))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (m, t) => keep(texToHtml(t)))
+    .replace(/\$([^$\n]{1,300}?)\$/g, (m, t) => keep(texToHtml(t)))
+    .replace(/\\(rightarrow|leftarrow|Rightarrow|Leftarrow|leftrightarrow|times|div|cdot|pm|le|leq|ge|geq|neq|approx|therefore|because|infty|degree)(?![A-Za-z])/g, (m, n) => TEX_SYM[n]);
+  const inline = t => t
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+?)\*\*/g, "<b>$1</b>")
+    .replace(/__([^_\n]+?)__/g, "<b>$1</b>")
+    .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?![*\w])/g, "$1<i>$2</i>")
+    .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
+  const cell = 'style="border:1px solid var(--line);padding:4px 6px;vertical-align:top;text-align:left"';
+  const isSep = r => /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(r);
+  const cells = r => r.replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim()));
+  let html = "", list = null, table = null;
+  const flushList = () => {
+    if (!list) return;
+    html += `<${list.type} style="margin:4px 0 6px;padding-left:20px">` + list.items.map(x => `<li style="margin:2px 0">${x}</li>`).join("") + `</${list.type}>`;
+    list = null;
+  };
+  const flushTable = () => {
+    if (!table) return;
+    const head = table.length > 1 && isSep(table[1]) ? cells(table[0]) : null;
+    const body = (head ? table.slice(2) : table).filter(r => !isSep(r));
+    html += '<div style="overflow-x:auto;margin:6px 0"><table style="border-collapse:collapse;font-size:13px;width:100%">' +
+      (head ? "<tr>" + head.map(c => `<th ${cell}>${c}</th>`).join("") + "</tr>" : "") +
+      body.map(r => "<tr>" + cells(r).map(c => `<td ${cell}>${c}</td>`).join("") + "</tr>").join("") + "</table></div>";
+    table = null;
+  };
+  for (const raw of escHtml(s).split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    let m;
+    if (/^\s*\|.*\|$/.test(line)) { flushList(); (table = table || []).push(line.trim()); continue; }
+    flushTable();
+    if ((m = line.match(/^\s*(#{1,6})\s+(.*)$/))) {
+      flushList();
+      html += `<div style="font-weight:700;font-size:${m[1].length <= 2 ? 16 : 15}px;margin:10px 0 4px">${inline(m[2].replace(/\s*#+$/, ""))}</div>`;
+      continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flushList(); html += '<hr style="border:0;border-top:1px solid var(--line);margin:8px 0">'; continue; }
+    if ((m = line.match(/^\s*[*\-•+]\s+(.*)$/))) {
+      if (!list || list.type !== "ul") { flushList(); list = { type: "ul", items: [] }; }
+      list.items.push(inline(m[1]));
+      continue;
+    }
+    if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      if (!list || list.type !== "ol") { flushList(); list = { type: "ol", items: [] }; }
+      list.items.push(inline(m[1]));
+      continue;
+    }
+    flushList();
+    if ((m = line.match(/^\s*&gt;\s?(.*)$/))) { html += `<div style="border-left:3px solid var(--line);padding-left:8px;margin:4px 0">${inline(m[1])}</div>`; continue; }
+    html += line.trim() ? `<div>${inline(line)}</div>` : '<div style="height:6px"></div>';
+  }
+  flushList();
+  flushTable();
+  return html.replace(/\u0000(\d+)\u0000/g, (m, i) => math[+i]);
 }
 function getQuestionImageParts(it) {
   const parts = [];
@@ -1190,7 +1275,7 @@ async function askGeminiNow(customText) {
   if (isFirst) {
     const prompt = aiTarget.kind === "concept" ? buildConceptAIPrompt(aiTarget.concept, customText) : buildAIPrompt(aiTarget.it, aiTarget.mine, customText);
     els("aiPrompt").value = prompt;
-    userParts.push({ text: `당신은 친절하고 정확한 한국 ${CERT.name} 자격증 전문 강사입니다. 핵심 공식·법령 수치·오답 이유를 간결하고 이해하기 쉽게 한국어로 설명해 주세요.\n\n` + prompt });
+    userParts.push({ text: `당신은 친절하고 정확한 한국 ${CERT.name} 자격증 전문 강사입니다. 핵심 공식·법령 수치·오답 이유를 간결하고 이해하기 쉽게 한국어로 설명해 주세요. 답변은 제목(##)·글머리표(-)·굵게(**) 정도의 간단한 마크다운으로 쓰고, 수식은 LaTeX($…$) 대신 →, ×, ÷, ², √, ≤ 같은 일반 기호로 써 주세요.\n\n` + prompt });
     if (aiTarget.kind !== "concept") userParts.push(...getQuestionImageParts(aiTarget.it));
     appendAiMsg("user", escHtml(customText || (aiTarget.kind === "concept" ? "이 핵심 개념을 쉽게 설명해 줘" : "이 틀린 문제를 쉽게 설명해 줘")));
   } else {
