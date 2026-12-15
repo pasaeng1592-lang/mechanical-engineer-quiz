@@ -1,4 +1,4 @@
-/* 국가기술자격 CBT 공용 부가기능: 북마크 · 형광펜 · 시험 타이머 · 계산기를 화면 아래 구석의 "부가기능" 탭에 모은다.
+/* 국가기술자격 CBT 공용 부가기능: 북마크 · 형광펜 · 시험 타이머 · Gemini API 안내 · 계산기를 화면 아래 구석의 "부가기능" 탭에 모은다.
    calc.js가 이 파일을 불러온다. 각 사이트 index.html의 전역(S, Q, CUR_SITE_ID, CUR_KEY, renderQ …)을 그대로 쓴다. */
 (function () {
   "use strict";
@@ -99,6 +99,43 @@ button.chip.ct-star { min-height: 32px; }
 .ct-del { min-width: 40px; min-height: 40px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
 .ct-del:hover { background: var(--bad-soft); color: var(--bad); }
 
+.ct-api-modal { z-index: 60; }
+.ct-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
+.ct-tab {
+  min-height: 38px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--paper); color: var(--muted); font-size: 13.5px; font-weight: 700;
+}
+.ct-tab:hover { border-color: var(--accent); color: var(--accent); }
+.ct-tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--card); }
+.ct-api-sec { display: grid; gap: 10px; font-size: 14px; line-height: 1.65; color: var(--ink); }
+.ct-api-card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.ct-api-card h4 { margin: 0 0 6px; font-size: 14.5px; color: var(--ink); }
+.ct-api-card p { margin: 4px 0; color: var(--muted); font-size: 13.5px; }
+.ct-api-steps { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.ct-api-steps li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; font-size: 13.5px; }
+.ct-api-steps b.n {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 12px;
+}
+.ct-api-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13.5px; color: var(--ink); }
+.ct-api-keybox { display: grid; gap: 8px; }
+.ct-api-inputrow { display: flex; gap: 6px; align-items: center; }
+.ct-api-inputrow input {
+  flex: 1; min-width: 0; font: inherit; font-size: 13.5px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
+}
+.ct-api-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ct-api-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--muted); }
+.ct-api-status.ok { background: var(--good-soft); color: var(--good); border-color: transparent; }
+.ct-api-msg { min-height: 18px; font-size: 13px; color: var(--muted); margin: 2px 0 0; }
+.ct-api-msg.ok { color: var(--good); font-weight: 600; }
+.ct-api-msg.ng { color: var(--bad); font-weight: 600; }
+.ct-api-link {
+  padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.ct-api-link:hover { border-color: var(--accent); background: var(--accent-soft); }
+
 @media (max-width: 520px) {
   .ct-dock { right: 10px; }
   body.ct-left .ct-dock { left: 10px; }
@@ -117,6 +154,28 @@ button.chip.ct-star { min-height: 32px; }
   const $ = id => document.getElementById(id);
   const COLORS = [["y", "노랑"], ["g", "초록"], ["p", "분홍"], ["b", "파랑"]];
   const PREF = "cbt-tools-pref-v1";
+  const API_KEY_LS = "gas-gemini-api-key-v1";
+  let apiTab = "guide";
+
+  function getApiKey() {
+    let v = "";
+    if (typeof lsGet === "function") v = lsGet(API_KEY_LS) || "";
+    else v = readJSON(API_KEY_LS) || "";
+    return String(v).trim();
+  }
+  function setApiKey(k) {
+    const val = String(k || "").trim();
+    if (val) {
+      if (typeof lsSet === "function") lsSet(API_KEY_LS, val);
+      else writeJSON(API_KEY_LS, val);
+    } else {
+      if (typeof lsDel === "function") lsDel(API_KEY_LS);
+      else { try { localStorage.removeItem(API_KEY_LS); } catch (e) {} delete memory[API_KEY_LS]; }
+    }
+    if (typeof refreshKeyUI === "function") refreshKeyUI();
+    syncTray();
+    syncApiUI();
+  }
 
   /* ---------- 저장: 여섯 사이트가 같은 주소(origin)를 쓰므로 사이트·종목별로 키를 나눈다 ---------- */
   let memory = {};
@@ -534,6 +593,7 @@ button.chip.ct-star { min-height: 32px; }
         `<button class="ct-item" id="ctPenBtn" type="button"><span aria-hidden="true">🖍️</span><span>형광펜</span><small></small></button>` +
         `<button class="ct-item" id="ctTimerBtn" type="button"><span aria-hidden="true">⏱️</span><span>시험 타이머</span><small></small></button>` +
         `<button class="ct-item" id="ctCalc" type="button"><span aria-hidden="true">🧮</span><span>공학용 계산기</span><small></small></button>` +
+        `<button class="ct-item" id="ctApiBtn" type="button"><span aria-hidden="true">✨</span><span>Gemini API 안내</span><small></small></button>` +
         `<button class="ct-item ct-side" id="ctSide" type="button"><span aria-hidden="true">↔</span><span></span></button>` +
       `</div>` +
       `<div class="ct-timer" id="ctTimerBox" role="group" aria-label="시험 타이머" hidden>` +
@@ -564,6 +624,88 @@ button.chip.ct-star { min-height: 32px; }
       `<p class="modal-meta" id="ctListNote"></p><button class="btn" id="ctListAll" type="button">북마크한 문제 처음부터 풀기</button><ul class="ct-list" id="ctList"></ul></div>`;
     document.body.appendChild(modal);
 
+    const apiModal = document.createElement("div");
+    apiModal.className = "modal-bg ct-api-modal";
+    apiModal.id = "ctApiModal";
+    apiModal.hidden = true;
+    apiModal.setAttribute("role", "dialog");
+    apiModal.setAttribute("aria-modal", "true");
+    apiModal.setAttribute("aria-labelledby", "ctApiTitle");
+    apiModal.innerHTML =
+      `<div class="modal">` +
+        `<div class="modal-head"><h3 id="ctApiTitle">✨ Gemini API 안내</h3><button class="modal-close" id="ctApiClose" type="button">닫기</button></div>` +
+        `<p class="modal-meta">무료 개인 API 키를 연결하면 문제·수식·그림까지 인식해 바로 질문할 수 있어요.</p>` +
+        `<div class="ct-tabs" role="tablist" aria-label="Gemini API 안내 탭">` +
+          `<button class="ct-tab" id="ctApiTab-guide" type="button" role="tab" aria-selected="true" aria-controls="ctApiPane-guide">발급 방법</button>` +
+          `<button class="ct-tab" id="ctApiTab-policy" type="button" role="tab" aria-selected="false" aria-controls="ctApiPane-policy">요금·보안</button>` +
+          `<button class="ct-tab" id="ctApiTab-setup" type="button" role="tab" aria-selected="false" aria-controls="ctApiPane-setup">키 설정</button>` +
+        `</div>` +
+        `<div class="ct-api-sec" id="ctApiPane-guide" role="tabpanel" aria-labelledby="ctApiTab-guide">` +
+          `<div class="ct-api-card"><h4>왜 Gemini API 키를 쓰나요?</h4>` +
+            `<p>문제를 풀다 틀리거나 핵심 개념이 헷갈릴 때 <b>✨ Gemini에게 물어보기</b>를 누르면 문제 텍스트·수식·도면 이미지까지 함께 분석해 맞춤 해설을 바로 보여줘요. 한 번 저장하면 6개 자격증 CBT 사이트에서 공용으로 유지돼요.</p>` +
+          `</div>` +
+          `<div class="ct-api-card"><h4>무료 API 키 발급 4단계</h4>` +
+            `<ol class="ct-api-steps">` +
+              `<li><b class="n">1</b><span><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a>에 Google 계정으로 로그인해요.</span></li>` +
+              `<li><b class="n">2</b><span>오른쪽 위의 <b>API 키 만들기 (Create API key)</b> 버튼을 눌러 새 키를 생성해요.</span></li>` +
+              `<li><b class="n">3</b><span><code>AIza...</code>로 시작하는 키 문자열을 복사해요.</span></li>` +
+              `<li><b class="n">4</b><span>오른쪽 <b>키 설정</b> 탭이나 질문창 상단 입력칸에 붙여넣고 <b>저장</b>을 누르면 바로 연결돼요.</span></li>` +
+            `</ol>` +
+          `</div>` +
+          `<div class="ct-api-card"><h4>키 없이 쓰고 싶다면?</h4>` +
+            `<p>API 키를 발급하지 않아도 질문창 아래의 <b>프롬프트 복사</b> 버튼을 누른 뒤 Gemini · Claude · ChatGPT 웹사이트에 그대로 붙여넣어 질문할 수 있어요.</p>` +
+          `</div>` +
+          `<div class="ct-api-btns">` +
+            `<a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="text-decoration:none">무료 키 발급 열기 ↗</a>` +
+            `<button class="btn quiet" id="ctApiGoSetup" type="button">키 설정 탭으로 이동</button>` +
+          `</div>` +
+        `</div>` +
+        `<div class="ct-api-sec" id="ctApiPane-policy" role="tabpanel" aria-labelledby="ctApiTab-policy" hidden>` +
+          `<div class="ct-api-card"><h4>요금 · 무료 한도 (Free Tier)</h4>` +
+            `<ul class="ct-api-list">` +
+              `<li><b>사용 모델</b>: <code>gemini-2.5-flash</code> (수식·그림 인식 지원, 빠르고 가벼운 학습용 모델).</li>` +
+              `<li><b>신용카드 없이 무료</b>: Google AI Studio 무료 등급은 결제 계정을 연결하지 않아도 무료 할당량 내에서 이용할 수 있어요.</li>` +
+              `<li><b>자동 과금 없음</b>: Google Cloud 유료 결제를 직접 연결하지 않는 한 요금이 청구되지 않으며, 분당·일일 무료 한도를 넘기면(429 오류) 잠시 뒤 다시 시도할 수 있어요.</li>` +
+            `</ul>` +
+          `</div>` +
+          `<div class="ct-api-card"><h4>보안 · 개인정보 안내</h4>` +
+            `<ul class="ct-api-list">` +
+              `<li><b>브라우저 단독 저장</b>: 입력한 API 키는 별도 중간 서버로 보내지 않고 <b>이 기기의 브라우저(<code>localStorage</code>)</b>에만 저장돼요.</li>` +
+              `<li><b>직접 통신</b>: 질문할 때만 브라우저에서 Google Gemini API 서버로 직접 요청을 보냅니다.</li>` +
+              `<li><b>공용 PC 주의</b>: PC방·학교·도서관 등 공용 컴퓨터를 썼다면 사용 후 <b>키 설정</b> 탭에서 <b>저장된 키 삭제</b>를 꼭 눌러주세요.</li>` +
+            `</ul>` +
+          `</div>` +
+        `</div>` +
+        `<div class="ct-api-sec" id="ctApiPane-setup" role="tabpanel" aria-labelledby="ctApiTab-setup" hidden>` +
+          `<div class="ct-api-card ct-api-keybox">` +
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">` +
+              `<h4 style="margin:0">API 키 관리 (6개 CBT 사이트 공용)</h4>` +
+              `<span class="ct-api-status" id="ctApiBadge">미설정</span>` +
+            `</div>` +
+            `<div class="ct-api-inputrow">` +
+              `<input id="ctApiInput" type="password" placeholder="AIza... 형식의 Gemini API 키 입력" autocomplete="off">` +
+              `<button class="btn quiet" id="ctApiEye" type="button" style="padding:7px 10px;font-size:13px">보기</button>` +
+            `</div>` +
+            `<div class="ct-api-btns">` +
+              `<button class="btn" id="ctApiSave" type="button">저장</button>` +
+              `<button class="btn quiet" id="ctApiTest" type="button">연결 테스트</button>` +
+              `<button class="btn ghost" id="ctApiDel" type="button">저장된 키 삭제</button>` +
+            `</div>` +
+            `<p class="ct-api-msg" id="ctApiMsg"></p>` +
+          `</div>` +
+        `</div>` +
+      `</div>`;
+    document.body.appendChild(apiModal);
+
+    const kb = $("aiKeyBar");
+    if (kb && !$("ctApiHelpBtn")) {
+      const hb = document.createElement("button");
+      hb.id = "ctApiHelpBtn"; hb.type = "button"; hb.className = "ct-api-link";
+      hb.textContent = "사용 안내";
+      hb.onclick = () => openApiGuide("guide");
+      kb.appendChild(hb);
+    }
+
     $("ctFab").onclick = () => setTray($("ctTray").hidden);
     $("ctBm").onclick = () => toggleBookmark(curId());
     $("ctBmList").onclick = openList;
@@ -577,6 +719,30 @@ button.chip.ct-star { min-height: 32px; }
     $("ctTMinus").onclick = () => adjustTimer(-5);
     $("ctTPlus").onclick = () => adjustTimer(5);
     $("ctCalc").onclick = () => { setTray(false); if (window.CBTCalc) window.CBTCalc.toggle(); };
+    $("ctApiBtn").onclick = () => openApiGuide("guide");
+    $("ctApiClose").onclick = closeApiGuide;
+    $("ctApiGoSetup").onclick = () => setApiTab("setup");
+    $("ctApiTab-guide").onclick = () => setApiTab("guide");
+    $("ctApiTab-policy").onclick = () => setApiTab("policy");
+    $("ctApiTab-setup").onclick = () => setApiTab("setup");
+    $("ctApiEye").onclick = () => {
+      const inp = $("ctApiInput"), show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("ctApiEye").textContent = show ? "숨기기" : "보기";
+    };
+    $("ctApiSave").onclick = () => {
+      const val = ($("ctApiInput").value || "").trim();
+      if (!val) { setApiMsg("저장할 API 키를 먼저 입력해 주세요.", "ng"); $("ctApiInput").focus(); return; }
+      setApiKey(val);
+      setApiMsg("API 키를 이 브라우저에 저장했어요.", "ok");
+    };
+    $("ctApiDel").onclick = () => {
+      $("ctApiInput").value = "";
+      setApiKey("");
+      setApiMsg("저장된 API 키를 삭제했어요.", "");
+    };
+    $("ctApiTest").onclick = testApiKey;
+    apiModal.addEventListener("click", e => { if (e.target === apiModal) closeApiGuide(); });
     $("ctSide").onclick = () => { pref.side = pref.side === "left" ? "right" : "left"; savePref(); syncTray(); };
     $("ctErase").onclick = () => { eraser = !eraser; syncTray(); };
     $("ctClear").onclick = clearQuestion;
@@ -605,11 +771,75 @@ button.chip.ct-star { min-height: 32px; }
     $("ctBm").hidden = $("ctPenBtn").hidden = !id;
     if (id) { const on = marked(id); put("ctBm", on, on ? "★ 켜짐" : "B"); put("ctPenBtn", pen, pen ? "켜짐" : "H"); }
     $("ctBmList").querySelector("small").textContent = String(bookmarkIds().length);
+    if ($("ctApiBtn")) {
+      const hasKey = !!getApiKey();
+      $("ctApiBtn").setAttribute("aria-pressed", String(hasKey));
+      $("ctApiBtn").querySelector("small").textContent = hasKey ? "연결됨" : "미설정";
+    }
     $("ctSide").lastElementChild.textContent = pref.side === "left" ? "오른쪽 아래로 옮기기" : "왼쪽 아래로 옮기기";
     $("ctPen").hidden = !pen || open;
     $("ctErase").setAttribute("aria-pressed", String(eraser));
     for (const b of document.querySelectorAll("#ctPen [data-color]")) b.setAttribute("aria-pressed", String(!eraser && b.dataset.color === pref.color));
     syncTimerUI();
+  }
+
+  function setApiMsg(text, cls) {
+    const m = $("ctApiMsg");
+    if (!m) return;
+    m.className = "ct-api-msg" + (cls ? " " + cls : "");
+    m.textContent = text || "";
+  }
+  function setApiTab(tab) {
+    apiTab = ["guide", "policy", "setup"].includes(tab) ? tab : "guide";
+    for (const k of ["guide", "policy", "setup"]) {
+      const on = k === apiTab;
+      $("ctApiTab-" + k).setAttribute("aria-selected", String(on));
+      $("ctApiPane-" + k).hidden = !on;
+    }
+    if (apiTab === "setup") syncApiUI();
+  }
+  function syncApiUI() {
+    if (!$("ctApiModal")) return;
+    const k = getApiKey();
+    const b = $("ctApiBadge");
+    if (b) { b.textContent = k ? "연결됨 ✓" : "미설정"; b.classList.toggle("ok", !!k); }
+    if ($("ctApiInput") && document.activeElement !== $("ctApiInput")) $("ctApiInput").value = k;
+  }
+  function openApiGuide(tab) {
+    setTray(false);
+    setApiTab(tab || "guide");
+    setApiMsg("", "");
+    syncApiUI();
+    $("ctApiModal").hidden = false;
+    $("ctApiClose").focus();
+  }
+  function closeApiGuide() {
+    if (!$("ctApiModal")) return;
+    $("ctApiModal").hidden = true;
+    if ($("aiModal") && !$("aiModal").hidden && $("ctApiHelpBtn")) $("ctApiHelpBtn").focus({ preventScroll: true });
+    else $("ctFab").focus({ preventScroll: true });
+  }
+  async function testApiKey() {
+    const typed = ($("ctApiInput").value || "").trim();
+    const key = typed || getApiKey();
+    if (!key) { setApiMsg("테스트할 API 키를 입력해 주세요.", "ng"); $("ctApiInput").focus(); return; }
+    if (typed && typed !== getApiKey()) setApiKey(typed);
+    $("ctApiTest").disabled = true;
+    setApiMsg("Gemini API 연결을 확인하는 중…", "");
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "연결 확인용입니다. 'OK' 한 단어만 답해 주세요." }] }] })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error((data && data.error && data.error.message) || `HTTP ${res.status}`);
+      setApiMsg("연결 성공! Gemini API를 바로 사용할 수 있어요.", "ok");
+    } catch (err) {
+      setApiMsg("연결 실패: " + (err && err.message ? err.message : "키 또는 네트워크를 확인해 주세요."), "ng");
+    } finally {
+      $("ctApiTest").disabled = false;
+    }
   }
 
   /* ---------- 기존 화면에 연결 ---------- */
@@ -623,6 +853,11 @@ button.chip.ct-star { min-height: 32px; }
       if (!$("ctListModal").hidden) {
         /* 목록이 떠 있는 동안 뒤쪽 문제에 단축키가 먹지 않게 한다 */
         if (e.key === "Escape") { closeList(); e.preventDefault(); }
+        e.stopPropagation();
+        return;
+      }
+      if ($("ctApiModal") && !$("ctApiModal").hidden) {
+        if (e.key === "Escape") { closeApiGuide(); e.preventDefault(); }
         e.stopPropagation();
         return;
       }
@@ -657,7 +892,7 @@ button.chip.ct-star { min-height: 32px; }
     syncTray();
   }
 
-  window.CBTTools = { openBookmarks: openList, toggleTimer: () => setTimerBox($("ctTimerBox") && $("ctTimerBox").hidden) };
+  window.CBTTools = { openBookmarks: openList, toggleTimer: () => setTimerBox($("ctTimerBox") && $("ctTimerBox").hidden), openApiGuide };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
