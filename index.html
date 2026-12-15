@@ -1203,22 +1203,38 @@ async function askGeminiNow(customText) {
   els("aiSend").disabled = true;
   const loadingEl = appendAiMsg("bot", "Gemini가 해설을 작성하는 중…");
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: aiHistory })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error && data.error.message ? data.error.message : `HTTP ${res.status}`);
-    const reply = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts)
-      ? data.candidates[0].content.parts.map(p => p.text || "").join("\n").trim()
-      : "답변을 불러오지 못했어요.";
+    let reply = "";
+    if (window.CBTTools && typeof window.CBTTools.callGemini === "function") {
+      const out = await window.CBTTools.callGemini(apiKey, aiHistory);
+      reply = out.reply;
+    } else {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contents: aiHistory })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error && data.error.message ? data.error.message : `HTTP ${res.status}`);
+      reply = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts)
+        ? data.candidates[0].content.parts.map(p => p.text || "").join("\n").trim()
+        : "답변을 불러오지 못했어요.";
+    }
     aiHistory.push({ role: "model", parts: [{ text: reply }] });
     loadingEl.innerHTML = renderMdLite(reply);
   } catch (err) {
     aiHistory.pop();
     loadingEl.className = "ai-msg err";
-    loadingEl.textContent = "오류: " + err.message + " (API 키를 확인하거나 프롬프트 복사를 이용해 주세요.)";
+    loadingEl.textContent = "오류: " + (err && err.message ? err.message : "요청 실패") + " ";
+    if (window.CBTTools && typeof window.CBTTools.openApiGuide === "function") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ct-api-link";
+      btn.style.marginTop = "6px";
+      btn.textContent = "📖 오류 해결 안내 열기";
+      btn.onclick = () => window.CBTTools.openApiGuide((err && err.tab) || "trouble");
+      loadingEl.appendChild(document.createElement("br"));
+      loadingEl.appendChild(btn);
+    }
   } finally {
     els("aiSend").disabled = false;
     els("aiChat").scrollTop = els("aiChat").scrollHeight;

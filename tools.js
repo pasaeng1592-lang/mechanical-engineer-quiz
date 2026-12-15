@@ -100,15 +100,17 @@ button.chip.ct-star { min-height: 32px; }
 .ct-del:hover { background: var(--bad-soft); color: var(--bad); }
 
 .ct-api-modal { z-index: 60; }
-.ct-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 12px 0; }
+.ct-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0; }
+@media (max-width: 480px) { .ct-tabs { grid-template-columns: repeat(2, 1fr); } }
 .ct-tab {
-  min-height: 38px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px;
-  background: var(--paper); color: var(--muted); font-size: 13.5px; font-weight: 700;
+  min-height: 38px; padding: 6px 6px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--paper); color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap;
 }
 .ct-tab:hover { border-color: var(--accent); color: var(--accent); }
 .ct-tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--card); }
 .ct-api-sec { display: grid; gap: 10px; font-size: 14px; line-height: 1.65; color: var(--ink); }
 .ct-api-card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.ct-api-card.warn { border-left: 4px solid #d9480f; }
 .ct-api-card h4 { margin: 0 0 6px; font-size: 14.5px; color: var(--ink); }
 .ct-api-card p { margin: 4px 0; color: var(--muted); font-size: 13.5px; }
 .ct-api-steps { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 7px; }
@@ -117,19 +119,21 @@ button.chip.ct-star { min-height: 32px; }
   display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
   border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 12px;
 }
-.ct-api-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13.5px; color: var(--ink); }
-.ct-api-keybox { display: grid; gap: 8px; }
+.ct-api-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; color: var(--ink); }
+.ct-api-keybox { display: grid; gap: 9px; }
 .ct-api-inputrow { display: flex; gap: 6px; align-items: center; }
-.ct-api-inputrow input {
+.ct-api-inputrow input, .ct-api-select {
   flex: 1; min-width: 0; font: inherit; font-size: 13.5px; padding: 8px 10px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
 }
+.ct-api-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
 .ct-api-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ct-api-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--muted); }
 .ct-api-status.ok { background: var(--good-soft); color: var(--good); border-color: transparent; }
-.ct-api-msg { min-height: 18px; font-size: 13px; color: var(--muted); margin: 2px 0 0; }
-.ct-api-msg.ok { color: var(--good); font-weight: 600; }
-.ct-api-msg.ng { color: var(--bad); font-weight: 600; }
+.ct-api-diag { margin-top: 2px; border-radius: 9px; padding: 10px 12px; font-size: 13px; line-height: 1.6; background: var(--card); border: 1px solid var(--line); display: grid; gap: 6px; }
+.ct-api-diag.ok { background: var(--good-soft); color: var(--good); border-color: transparent; font-weight: 600; }
+.ct-api-diag.ng { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.ct-api-diag .raw { font-family: monospace; font-size: 11.5px; opacity: .85; word-break: break-all; }
 .ct-api-link {
   padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--card); color: var(--accent); font-size: 12px; font-weight: 700; white-space: nowrap;
@@ -155,16 +159,20 @@ button.chip.ct-star { min-height: 32px; }
   const COLORS = [["y", "노랑"], ["g", "초록"], ["p", "분홍"], ["b", "파랑"]];
   const PREF = "cbt-tools-pref-v1";
   const API_KEY_LS = "gas-gemini-api-key-v1";
+  const MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
   let apiTab = "guide";
 
+  function cleanApiKey(k) {
+    return String(k || "").trim().replace(/^["'\s]+|["'\s]+$/g, "").replace(/[\r\n\t]/g, "");
+  }
   function getApiKey() {
     let v = "";
     if (typeof lsGet === "function") v = lsGet(API_KEY_LS) || "";
     else v = readJSON(API_KEY_LS) || "";
-    return String(v).trim();
+    return cleanApiKey(v);
   }
   function setApiKey(k) {
-    const val = String(k || "").trim();
+    const val = cleanApiKey(k);
     if (val) {
       if (typeof lsSet === "function") lsSet(API_KEY_LS, val);
       else writeJSON(API_KEY_LS, val);
@@ -175,6 +183,84 @@ button.chip.ct-star { min-height: 32px; }
     if (typeof refreshKeyUI === "function") refreshKeyUI();
     syncTray();
     syncApiUI();
+  }
+  function modelList() {
+    const m = pref.model || "auto";
+    return m !== "auto" && MODELS.includes(m) ? [m] : MODELS.slice();
+  }
+  function diagnoseApiError(status, rawMsg) {
+    const msg = String(rawMsg || "");
+    const low = msg.toLowerCase();
+    if (!status && (low.includes("failed to fetch") || low.includes("networkerror") || low.includes("load failed"))) {
+      return "네트워크 연결에 실패했어요. 인터넷 연결, 사내 방화벽, VPN 또는 광고차단기(AdGuard 등)가 Google API(generativelanguage.googleapis.com)를 막고 있지 않은지 확인해 주세요.";
+    }
+    if (low.includes("api key not valid") || low.includes("api_key_invalid") || (status === 400 && low.includes("key"))) {
+      return "API 키 형식이 맞지 않거나 폐기된 키예요. 프로젝트 이름/ID가 아니라 'AIza...'로 시작하는 39자리 키를 앞뒤 공백·따옴표 없이 다시 복사해 주세요.";
+    }
+    if (status === 429 && (low.includes("limit: 0") || low.includes("limit:0"))) {
+      return "무료 할당량이 0(limit: 0)으로 설정된 상태예요. Google AI Studio(ai.dev/usage)에서 무료 등급 활성화 여부를 확인하거나, [키 설정·진단]에서 모델을 'gemini-2.5-flash-lite'로 바꾸거나 Google Cloud 결제 프로필(신원 확인용, 무료 한도 내 미청구)을 연결해 주세요.";
+    }
+    if (status === 429 || low.includes("quota") || low.includes("resource_exhausted") || low.includes("rate limit")) {
+      return "분당 또는 하루 무료 사용 한도를 잠시 넘겼어요. 30초~1분 뒤 다시 시도하거나, [키 설정·진단]에서 모델을 'gemini-2.5-flash-lite'로 바꿔 보세요.";
+    }
+    if (status === 403 || low.includes("permission_denied") || low.includes("disabled") || low.includes("referer") || low.includes("referrer")) {
+      return "이 API 키에 사용 권한이 없거나 차단되어 있어요. Google Cloud Console에서 만든 키는 'Generative Language API'가 꺼져 있거나 리퍼러 제한에 걸릴 수 있으니, Google AI Studio(aistudio.google.com/apikey)에서 새 키를 발급해 주세요.";
+    }
+    if (status === 404 || low.includes("not found") || low.includes("not supported for generatecontent")) {
+      return "선택한 모델에 접근할 수 없어요. [키 설정·진단]에서 모델을 '자동(추천)'으로 두거나 다른 모델로 바꿔 주세요.";
+    }
+    if (low.includes("location") || low.includes("region") || low.includes("country")) {
+      return "현재 접속 국가/VPN 위치에서 Gemini API가 제한되었어요. VPN을 끄거나 Google 계정 설정을 확인해 주세요.";
+    }
+    return `호출 중 오류가 발생했어요(${status ? "HTTP " + status : "오류"}). '안될 때 해결' 탭의 안내를 확인해 주세요.`;
+  }
+  async function callGemini(apiKey, contents) {
+    const key = cleanApiKey(apiKey);
+    if (!key) {
+      const e = new Error("먼저 Gemini API 키를 입력해 주세요.");
+      e.status = 0; e.raw = ""; e.tab = "setup";
+      throw e;
+    }
+    if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
+      const e = new Error("Gemini API 키는 보통 'AIza'로 시작하는 약 39자리 문자열이에요. 프로젝트 이름이나 다른 문자가 복사되지 않았는지 확인해 주세요.");
+      e.status = 400; e.raw = "Invalid key format"; e.tab = "guide";
+      throw e;
+    }
+    const list = modelList();
+    let lastStatus = 0, lastRaw = "";
+    for (let i = 0; i < list.length; i++) {
+      const mdl = list[i];
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ contents })
+        });
+        let data = null;
+        try { data = await res.json(); } catch (je) {}
+        if (!res.ok) {
+          lastStatus = res.status;
+          lastRaw = (data && data.error && data.error.message) ? data.error.message : `HTTP ${res.status}`;
+          if ((res.status === 404 || res.status === 429 || res.status === 503) && i + 1 < list.length) continue;
+          const e = new Error(diagnoseApiError(lastStatus, lastRaw));
+          e.status = lastStatus; e.raw = lastRaw; e.tab = "trouble";
+          throw e;
+        }
+        const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+        const reply = parts ? parts.map(p => p.text || "").join("\n").trim() : "";
+        return { reply: reply || "답변을 불러오지 못했어요.", model: mdl };
+      } catch (err) {
+        if (err && err.tab) throw err;
+        lastStatus = 0;
+        lastRaw = err && err.message ? err.message : "Network error";
+        const e = new Error(diagnoseApiError(0, lastRaw));
+        e.status = 0; e.raw = lastRaw; e.tab = "trouble";
+        throw e;
+      }
+    }
+    const e = new Error(diagnoseApiError(lastStatus, lastRaw));
+    e.status = lastStatus; e.raw = lastRaw; e.tab = "trouble";
+    throw e;
   }
 
   /* ---------- 저장: 여섯 사이트가 같은 주소(origin)를 쓰므로 사이트·종목별로 키를 나눈다 ---------- */
@@ -198,7 +284,7 @@ button.chip.ct-star { min-height: 32px; }
   /* 다른 탭에서 바꾼 내용을 덮어쓰지 않도록 매번 다시 읽고 고친다 */
   function change(fn) { const d = load(); fn(d); writeJSON(storeKey(), d); }
 
-  const pref = Object.assign({ side: "right", color: "y" }, readJSON(PREF) || {});
+  const pref = Object.assign({ side: "right", color: "y", model: "auto" }, readJSON(PREF) || {});
   const savePref = () => writeJSON(PREF, pref);
 
   const playing = () => typeof S !== "undefined" && S && !$("play").hidden;
@@ -633,46 +719,63 @@ button.chip.ct-star { min-height: 32px; }
     apiModal.setAttribute("aria-labelledby", "ctApiTitle");
     apiModal.innerHTML =
       `<div class="modal">` +
-        `<div class="modal-head"><h3 id="ctApiTitle">✨ Gemini API 안내</h3><button class="modal-close" id="ctApiClose" type="button">닫기</button></div>` +
-        `<p class="modal-meta">무료 개인 API 키를 연결하면 문제·수식·그림까지 인식해 바로 질문할 수 있어요.</p>` +
+        `<div class="modal-head"><h3 id="ctApiTitle">✨ Gemini API 상세 안내</h3><button class="modal-close" id="ctApiClose" type="button">닫기</button></div>` +
+        `<p class="modal-meta">무료 개인 API 키 발급부터 안 될 때 해결 방법까지 한곳에 모았어요.</p>` +
         `<div class="ct-tabs" role="tablist" aria-label="Gemini API 안내 탭">` +
           `<button class="ct-tab" id="ctApiTab-guide" type="button" role="tab" aria-selected="true" aria-controls="ctApiPane-guide">발급 방법</button>` +
+          `<button class="ct-tab" id="ctApiTab-trouble" type="button" role="tab" aria-selected="false" aria-controls="ctApiPane-trouble">안될 때 해결</button>` +
           `<button class="ct-tab" id="ctApiTab-policy" type="button" role="tab" aria-selected="false" aria-controls="ctApiPane-policy">요금·보안</button>` +
-          `<button class="ct-tab" id="ctApiTab-setup" type="button" role="tab" aria-selected="false" aria-controls="ctApiPane-setup">키 설정</button>` +
+          `<button class="ct-tab" id="ctApiTab-setup" type="button" role="tab" aria-selected="false" aria-controls="ctApiPane-setup">키 설정·진단</button>` +
         `</div>` +
         `<div class="ct-api-sec" id="ctApiPane-guide" role="tabpanel" aria-labelledby="ctApiTab-guide">` +
-          `<div class="ct-api-card"><h4>왜 Gemini API 키를 쓰나요?</h4>` +
-            `<p>문제를 풀다 틀리거나 핵심 개념이 헷갈릴 때 <b>✨ Gemini에게 물어보기</b>를 누르면 문제 텍스트·수식·도면 이미지까지 함께 분석해 맞춤 해설을 바로 보여줘요. 한 번 저장하면 6개 자격증 CBT 사이트에서 공용으로 유지돼요.</p>` +
+          `<div class="ct-api-card warn"><h4>중요! 반드시 Google AI Studio에서 개인 계정으로 발급하세요</h4>` +
+            `<p><b>Google Cloud Console</b>에서 만든 키는 API가 꺼져 있어 바로 안 되는 경우가 많아요. 또 <b>학교·회사(@ac.kr, 사내 도메인) 계정</b>은 관리자가 막아둘 수 있으니 <b>개인 @gmail.com 계정</b>을 사용해 주세요.</p>` +
           `</div>` +
-          `<div class="ct-api-card"><h4>무료 API 키 발급 4단계</h4>` +
+          `<div class="ct-api-card"><h4>무료 API 키 발급 5단계</h4>` +
             `<ol class="ct-api-steps">` +
-              `<li><b class="n">1</b><span><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a>에 Google 계정으로 로그인해요.</span></li>` +
-              `<li><b class="n">2</b><span>오른쪽 위의 <b>API 키 만들기 (Create API key)</b> 버튼을 눌러 새 키를 생성해요.</span></li>` +
-              `<li><b class="n">3</b><span><code>AIza...</code>로 시작하는 키 문자열을 복사해요.</span></li>` +
-              `<li><b class="n">4</b><span>오른쪽 <b>키 설정</b> 탭이나 질문창 상단 입력칸에 붙여넣고 <b>저장</b>을 누르면 바로 연결돼요.</span></li>` +
+              `<li><b class="n">1</b><span><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a>에 <b>개인 Google 계정</b>으로 로그인해요.</span></li>` +
+              `<li><b class="n">2</b><span>오른쪽 위 <b>API 키 만들기 (Create API key)</b>를 누르고, 프로젝트 선택 창이 뜨면 <b>새 프로젝트에서 만들기</b>(또는 기본 프로젝트)를 선택해요.</span></li>` +
+              `<li><b class="n">3</b><span>생성된 키 목록에서 <b><code>AIzaSy...</code>로 시작하는 약 39자리 문자열</b>을 복사해요. (프로젝트 이름·숫자 ID가 아니에요!)</span></li>` +
+              `<li><b class="n">4</b><span>만약 키 제한 설정을 열었다면 <b>애플리케이션 제한</b>은 <b>없음</b>(또는 <code>https://pasaeng1592-lang.github.io/*</code> 허용)으로 두세요.</span></li>` +
+              `<li><b class="n">5</b><span>오른쪽 <b>키 설정·진단</b> 탭에 붙여넣고 <b>저장 → 연결 테스트</b>를 누르면 6개 CBT 사이트 전체에 바로 연결돼요.</span></li>` +
             `</ol>` +
           `</div>` +
-          `<div class="ct-api-card"><h4>키 없이 쓰고 싶다면?</h4>` +
-            `<p>API 키를 발급하지 않아도 질문창 아래의 <b>프롬프트 복사</b> 버튼을 누른 뒤 Gemini · Claude · ChatGPT 웹사이트에 그대로 붙여넣어 질문할 수 있어요.</p>` +
+          `<div class="ct-api-card"><h4>키 발급이 번거롭거나 안 될 때는?</h4>` +
+            `<p>API 키가 없어도 질문창 아래의 <b>프롬프트 복사</b> 버튼을 눌러 Gemini · Claude · ChatGPT 웹사이트에 그대로 붙여넣어 바로 질문할 수 있어요.</p>` +
           `</div>` +
           `<div class="ct-api-btns">` +
-            `<a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="text-decoration:none">무료 키 발급 열기 ↗</a>` +
-            `<button class="btn quiet" id="ctApiGoSetup" type="button">키 설정 탭으로 이동</button>` +
+            `<a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="text-decoration:none">AI Studio 무료 키 발급 ↗</a>` +
+            `<button class="btn quiet" id="ctApiGoSetup" type="button">키 설정·진단으로 이동</button>` +
+          `</div>` +
+        `</div>` +
+        `<div class="ct-api-sec" id="ctApiPane-trouble" role="tabpanel" aria-labelledby="ctApiTab-trouble" hidden>` +
+          `<div class="ct-api-card"><h4>자주 겪는 오류 원인 &amp; 해결 방법</h4>` +
+            `<ul class="ct-api-list">` +
+              `<li><b>① <code>400 / API key not valid</code></b><br>키 앞뒤에 공백·따옴표가 들어갔거나, <code>AIza...</code> 키 대신 <b>프로젝트 이름/번호</b>를 넣었거나, 이미 삭제된 키입니다. 새 키를 복사해 다시 붙여넣어 주세요.</li>` +
+              `<li><b>② <code>429 / Quota exceeded (limit: 0)</code></b><br>최근 일부 신규 프로젝트는 무료 등급이라도 기본 할당량이 <b>0</b>으로 잡힐 수 있어요. <a href="https://ai.dev/usage?tab=rate-limit" target="_blank" rel="noopener">ai.dev/usage</a>에서 할당량을 확인하거나, <b>키 설정·진단</b>에서 모델을 <code>gemini-2.5-flash-lite</code>로 바꾸거나, Google Cloud에서 결제 프로필(무료 한도 내 과금 없음·신원 확인용)을 연결하면 풀립니다.</li>` +
+              `<li><b>③ <code>429 / 한도 초과</code> (잠시 후 재시도)</b><br>짧은 시간에 질문을 여러 번 보내 분당 무료 한도에 걸린 경우예요. 30초~1분 뒤 다시 누르거나 경량 모델로 바꿔 보세요.</li>` +
+              `<li><b>④ <code>403 / API 비활성화 · 리퍼러 차단</code></b><br>Google Cloud Console에서 만든 키에 <code>Generative Language API</code>가 꺼져 있거나 웹사이트 주소 제한에 걸린 경우예요. AI Studio에서 새 키를 만들어 주세요.</li>` +
+              `<li><b>⑤ 학교·회사 계정 / 연령 제한</b><br>Workspace 계정은 AI Studio 접근이나 키 생성이 막혀 있을 수 있어요. 개인 <code>@gmail.com</code> 계정을 쓰세요.</li>` +
+              `<li><b>⑥ <code>Failed to fetch</code> / 응답 없음</b><br>사내·학교 방화벽, VPN, 또는 브라우저 광고차단기(AdGuard 등)가 <code>generativelanguage.googleapis.com</code> 통신을 막고 있는지 확인해 주세요.</li>` +
+            `</ul>` +
+          `</div>` +
+          `<div class="ct-api-btns">` +
+            `<button class="btn" id="ctApiGoDiag" type="button">키 설정·진단에서 원인 확인하기</button>` +
           `</div>` +
         `</div>` +
         `<div class="ct-api-sec" id="ctApiPane-policy" role="tabpanel" aria-labelledby="ctApiTab-policy" hidden>` +
-          `<div class="ct-api-card"><h4>요금 · 무료 한도 (Free Tier)</h4>` +
+          `<div class="ct-api-card"><h4>요금 · 무료 한도 · 자동 폴백</h4>` +
             `<ul class="ct-api-list">` +
-              `<li><b>사용 모델</b>: <code>gemini-2.5-flash</code> (수식·그림 인식 지원, 빠르고 가벼운 학습용 모델).</li>` +
-              `<li><b>신용카드 없이 무료</b>: Google AI Studio 무료 등급은 결제 계정을 연결하지 않아도 무료 할당량 내에서 이용할 수 있어요.</li>` +
-              `<li><b>자동 과금 없음</b>: Google Cloud 유료 결제를 직접 연결하지 않는 한 요금이 청구되지 않으며, 분당·일일 무료 한도를 넘기면(429 오류) 잠시 뒤 다시 시도할 수 있어요.</li>` +
+              `<li><b>자동 모델 폴백</b>: 기본 설정은 <code>gemini-2.5-flash</code>로 먼저 질문하고, 일시 혼잡·한도(429/404) 시 <code>gemini-2.5-flash-lite</code> → <code>gemini-2.0-flash</code> 순으로 자동 전환해요.</li>` +
+              `<li><b>신용카드 없이 무료 시작</b>: Google AI Studio 무료 등급(Free Tier)은 별도 유료 결제에 연결하지 않는 한 요금이 청구되지 않아요. (단, 일부 신규 계정은 Google 정책상 결제 프로필 확인이 필요할 수 있음)</li>` +
+              `<li><b>무료 등급 안내</b>: 무료 등급에서 보낸 질문 내용은 Google 정책에 따라 품질 개선에 활용될 수 있어요.</li>` +
             `</ul>` +
           `</div>` +
           `<div class="ct-api-card"><h4>보안 · 개인정보 안내</h4>` +
             `<ul class="ct-api-list">` +
-              `<li><b>브라우저 단독 저장</b>: 입력한 API 키는 별도 중간 서버로 보내지 않고 <b>이 기기의 브라우저(<code>localStorage</code>)</b>에만 저장돼요.</li>` +
+              `<li><b>브라우저 단독 저장</b>: 입력한 API 키는 별도 중간 서버에 보내지 않고 <b>이 기기의 브라우저(<code>localStorage</code>)</b>에만 저장돼요.</li>` +
               `<li><b>직접 통신</b>: 질문할 때만 브라우저에서 Google Gemini API 서버로 직접 요청을 보냅니다.</li>` +
-              `<li><b>공용 PC 주의</b>: PC방·학교·도서관 등 공용 컴퓨터를 썼다면 사용 후 <b>키 설정</b> 탭에서 <b>저장된 키 삭제</b>를 꼭 눌러주세요.</li>` +
+              `<li><b>공용 PC 주의</b>: PC방·학교·도서관 등 공용 컴퓨터를 썼다면 사용 후 <b>키 설정·진단</b> 탭에서 <b>저장된 키 삭제</b>를 꼭 눌러주세요.</li>` +
             `</ul>` +
           `</div>` +
         `</div>` +
@@ -683,15 +786,24 @@ button.chip.ct-star { min-height: 32px; }
               `<span class="ct-api-status" id="ctApiBadge">미설정</span>` +
             `</div>` +
             `<div class="ct-api-inputrow">` +
-              `<input id="ctApiInput" type="password" placeholder="AIza... 형식의 Gemini API 키 입력" autocomplete="off">` +
+              `<input id="ctApiInput" type="password" placeholder="AIza... 로 시작하는 39자리 키 입력" autocomplete="off">` +
               `<button class="btn quiet" id="ctApiEye" type="button" style="padding:7px 10px;font-size:13px">보기</button>` +
+            `</div>` +
+            `<div class="ct-api-row">` +
+              `<label for="ctApiModel">사용 모델</label>` +
+              `<select class="ct-api-select" id="ctApiModel">` +
+                `<option value="auto">자동 (추천: 2.5 Flash → Flash-Lite → 2.0 Flash)</option>` +
+                `<option value="gemini-2.5-flash">gemini-2.5-flash (기본)</option>` +
+                `<option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (경량·할당량 여유)</option>` +
+                `<option value="gemini-2.0-flash">gemini-2.0-flash (대체)</option>` +
+              `</select>` +
             `</div>` +
             `<div class="ct-api-btns">` +
               `<button class="btn" id="ctApiSave" type="button">저장</button>` +
-              `<button class="btn quiet" id="ctApiTest" type="button">연결 테스트</button>` +
+              `<button class="btn quiet" id="ctApiTest" type="button">연결 테스트 (정밀 진단)</button>` +
               `<button class="btn ghost" id="ctApiDel" type="button">저장된 키 삭제</button>` +
             `</div>` +
-            `<p class="ct-api-msg" id="ctApiMsg"></p>` +
+            `<div class="ct-api-diag" id="ctApiDiag" hidden></div>` +
           `</div>` +
         `</div>` +
       `</div>`;
@@ -722,24 +834,32 @@ button.chip.ct-star { min-height: 32px; }
     $("ctApiBtn").onclick = () => openApiGuide("guide");
     $("ctApiClose").onclick = closeApiGuide;
     $("ctApiGoSetup").onclick = () => setApiTab("setup");
+    $("ctApiGoDiag").onclick = () => setApiTab("setup");
     $("ctApiTab-guide").onclick = () => setApiTab("guide");
+    $("ctApiTab-trouble").onclick = () => setApiTab("trouble");
     $("ctApiTab-policy").onclick = () => setApiTab("policy");
     $("ctApiTab-setup").onclick = () => setApiTab("setup");
+    $("ctApiModel").onchange = () => { pref.model = $("ctApiModel").value; savePref(); };
     $("ctApiEye").onclick = () => {
       const inp = $("ctApiInput"), show = inp.type === "password";
       inp.type = show ? "text" : "password";
       $("ctApiEye").textContent = show ? "숨기기" : "보기";
     };
     $("ctApiSave").onclick = () => {
-      const val = ($("ctApiInput").value || "").trim();
-      if (!val) { setApiMsg("저장할 API 키를 먼저 입력해 주세요.", "ng"); $("ctApiInput").focus(); return; }
+      const val = cleanApiKey($("ctApiInput").value);
+      if (!val) { setApiDiag("저장할 API 키를 먼저 입력해 주세요.", "ng"); $("ctApiInput").focus(); return; }
+      $("ctApiInput").value = val;
       setApiKey(val);
-      setApiMsg("API 키를 이 브라우저에 저장했어요.", "ok");
+      if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(val)) {
+        setApiDiag("키는 저장했지만 형식이 일반적이지 않아요('AIza...' 39자리인지 확인). '연결 테스트'를 눌러 확인해 보세요.", "ng", "", true);
+      } else {
+        setApiDiag("API 키를 이 브라우저에 저장했어요. '연결 테스트'로 바로 작동하는지 확인할 수 있어요.", "ok");
+      }
     };
     $("ctApiDel").onclick = () => {
       $("ctApiInput").value = "";
       setApiKey("");
-      setApiMsg("저장된 API 키를 삭제했어요.", "");
+      setApiDiag("저장된 API 키를 삭제했어요.", "");
     };
     $("ctApiTest").onclick = testApiKey;
     apiModal.addEventListener("click", e => { if (e.target === apiModal) closeApiGuide(); });
@@ -783,15 +903,35 @@ button.chip.ct-star { min-height: 32px; }
     syncTimerUI();
   }
 
-  function setApiMsg(text, cls) {
-    const m = $("ctApiMsg");
-    if (!m) return;
-    m.className = "ct-api-msg" + (cls ? " " + cls : "");
-    m.textContent = text || "";
+  function setApiDiag(text, cls, raw, showTroubleBtn) {
+    const d = $("ctApiDiag");
+    if (!d) return;
+    if (!text) { d.hidden = true; d.innerHTML = ""; return; }
+    d.hidden = false;
+    d.className = "ct-api-diag" + (cls ? " " + cls : "");
+    d.innerHTML = "";
+    const p = document.createElement("div");
+    p.textContent = text;
+    d.appendChild(p);
+    if (raw) {
+      const r = document.createElement("div");
+      r.className = "raw";
+      r.textContent = "응답 원문: " + raw;
+      d.appendChild(r);
+    }
+    if (showTroubleBtn) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn quiet";
+      b.style.cssText = "justify-self:start;padding:4px 10px;font-size:12.5px";
+      b.textContent = "안될 때 해결 방법 보기";
+      b.onclick = () => setApiTab("trouble");
+      d.appendChild(b);
+    }
   }
   function setApiTab(tab) {
-    apiTab = ["guide", "policy", "setup"].includes(tab) ? tab : "guide";
-    for (const k of ["guide", "policy", "setup"]) {
+    apiTab = ["guide", "trouble", "policy", "setup"].includes(tab) ? tab : "guide";
+    for (const k of ["guide", "trouble", "policy", "setup"]) {
       const on = k === apiTab;
       $("ctApiTab-" + k).setAttribute("aria-selected", String(on));
       $("ctApiPane-" + k).hidden = !on;
@@ -804,11 +944,12 @@ button.chip.ct-star { min-height: 32px; }
     const b = $("ctApiBadge");
     if (b) { b.textContent = k ? "연결됨 ✓" : "미설정"; b.classList.toggle("ok", !!k); }
     if ($("ctApiInput") && document.activeElement !== $("ctApiInput")) $("ctApiInput").value = k;
+    if ($("ctApiModel")) $("ctApiModel").value = MODELS.includes(pref.model) ? pref.model : "auto";
   }
   function openApiGuide(tab) {
     setTray(false);
     setApiTab(tab || "guide");
-    setApiMsg("", "");
+    setApiDiag("", "");
     syncApiUI();
     $("ctApiModal").hidden = false;
     $("ctApiClose").focus();
@@ -820,23 +961,18 @@ button.chip.ct-star { min-height: 32px; }
     else $("ctFab").focus({ preventScroll: true });
   }
   async function testApiKey() {
-    const typed = ($("ctApiInput").value || "").trim();
+    const typed = cleanApiKey($("ctApiInput").value);
     const key = typed || getApiKey();
-    if (!key) { setApiMsg("테스트할 API 키를 입력해 주세요.", "ng"); $("ctApiInput").focus(); return; }
+    if (!key) { setApiDiag("테스트할 API 키를 입력해 주세요.", "ng"); $("ctApiInput").focus(); return; }
+    $("ctApiInput").value = key;
     if (typed && typed !== getApiKey()) setApiKey(typed);
     $("ctApiTest").disabled = true;
-    setApiMsg("Gemini API 연결을 확인하는 중…", "");
+    setApiDiag("Gemini API 연결과 모델을 정밀 진단하는 중…", "");
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "연결 확인용입니다. 'OK' 한 단어만 답해 주세요." }] }] })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error((data && data.error && data.error.message) || `HTTP ${res.status}`);
-      setApiMsg("연결 성공! Gemini API를 바로 사용할 수 있어요.", "ok");
+      const out = await callGemini(key, [{ role: "user", parts: [{ text: "연결 확인용입니다. 'OK' 한 단어만 답해 주세요." }] }]);
+      setApiDiag(`연결 성공! (${out.model} 모델 정상 응답) 이제 문제풀이에서 바로 AI 질문을 사용할 수 있어요.`, "ok");
     } catch (err) {
-      setApiMsg("연결 실패: " + (err && err.message ? err.message : "키 또는 네트워크를 확인해 주세요."), "ng");
+      setApiDiag(err && err.message ? err.message : "키 또는 네트워크를 확인해 주세요.", "ng", err && err.raw ? err.raw : "", true);
     } finally {
       $("ctApiTest").disabled = false;
     }
@@ -892,7 +1028,7 @@ button.chip.ct-star { min-height: 32px; }
     syncTray();
   }
 
-  window.CBTTools = { openBookmarks: openList, toggleTimer: () => setTimerBox($("ctTimerBox") && $("ctTimerBox").hidden), openApiGuide };
+  window.CBTTools = { openBookmarks: openList, toggleTimer: () => setTimerBox($("ctTimerBox") && $("ctTimerBox").hidden), openApiGuide, callGemini, diagnoseApiError };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
