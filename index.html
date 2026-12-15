@@ -598,7 +598,7 @@ body.printing-open { overflow: hidden; }
     <p class="modal-meta" id="aiMeta"></p>
     <div class="ai-keybar" id="aiKeyBar">
       <span id="aiKeyStatus">Gemini API 키</span>
-      <input id="aiApiKey" type="password" placeholder="AIza... (이 기기에만 저장)" autocomplete="off">
+      <input id="aiApiKey" type="password" placeholder="AQ... 또는 AIza... (이 기기에만 저장)" autocomplete="off">
       <button class="btn quiet" id="aiSaveKey" type="button" style="padding:5px 10px;font-size:13px">저장</button>
       <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">무료 키 발급</a>
     </div>
@@ -1208,9 +1208,9 @@ async function askGeminiNow(customText) {
       const out = await window.CBTTools.callGemini(apiKey, aiHistory);
       reply = out.reply;
     } else {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({ contents: aiHistory })
       });
       const data = await res.json();

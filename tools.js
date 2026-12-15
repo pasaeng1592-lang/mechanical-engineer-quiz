@@ -165,6 +165,14 @@ button.chip.ct-star { min-height: 32px; }
   function cleanApiKey(k) {
     return String(k || "").trim().replace(/^["'\s]+|["'\s]+$/g, "").replace(/[\r\n\t]/g, "");
   }
+  // Google AI Studio는 2026-05-28부터 새 키를 'AQ.'로 시작하는 인증 키(auth key)로 발급해요.
+  // 예전 'AIza' 키도 받되, 프로젝트 이름·번호를 잘못 붙여넣은 경우만 걸러요.
+  function looksLikeProjectId(k) {
+    return /^gen-lang-client-\d+$/i.test(k) || /^projects\//i.test(k) || /^\d{6,}$/.test(k);
+  }
+  function isLikelyApiKey(k) {
+    return !!k && !/\s/.test(k) && !looksLikeProjectId(k) && k.length >= 30;
+  }
   function getApiKey() {
     let v = "";
     if (typeof lsGet === "function") v = lsGet(API_KEY_LS) || "";
@@ -196,7 +204,7 @@ button.chip.ct-star { min-height: 32px; }
   }
   async function discoverFlashModels(key, triedSet) {
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
       if (!res.ok) return [];
       const data = await res.json();
       const items = (data && Array.isArray(data.models) ? data.models : [])
@@ -225,8 +233,8 @@ button.chip.ct-star { min-height: 32px; }
     if (low.includes("no longer available") || low.includes("deprecated") || low.includes("retired")) {
       return "선택한 구버전 모델이 신규 API 키에서 종료되었어요. [키 설정·진단]에서 사용 모델을 '자동(추천)' 또는 'gemini-3.5-flash-lite'로 바꾸고 다시 시도해 주세요.";
     }
-    if (low.includes("api key not valid") || low.includes("api_key_invalid") || (status === 400 && low.includes("key"))) {
-      return "API 키 형식이 맞지 않거나 폐기된 키예요. 프로젝트 이름/ID가 아니라 'AIza...'로 시작하는 39자리 키를 앞뒤 공백·따옴표 없이 다시 복사해 주세요.";
+    if (status === 401 || low.includes("api key not valid") || low.includes("api_key_invalid") || low.includes("unauthenticated") || (status === 400 && low.includes("key"))) {
+      return "API 키가 틀렸거나 삭제·차단된 키예요. AI Studio(aistudio.google.com/apikey) 목록에 지금 있는 키를 앞뒤 공백 없이 다시 복사해 주세요. 2026년 5월 이전에 만든 'AIza' 키는 막혔을 수 있으니 새로 만든 'AQ.' 키를 쓰는 게 안전해요.";
     }
     if (status === 429 && (low.includes("limit: 0") || low.includes("limit:0"))) {
       return "무료 할당량이 0(limit: 0)으로 설정된 상태예요. Google AI Studio(ai.dev/usage)에서 무료 등급 활성화 여부를 확인하거나, [키 설정·진단]에서 모델을 'gemini-3.5-flash-lite'로 바꾸거나 Google Cloud 결제 프로필(신원 확인용, 무료 한도 내 미청구)을 연결해 주세요.";
@@ -252,8 +260,8 @@ button.chip.ct-star { min-height: 32px; }
       e.status = 0; e.raw = ""; e.tab = "setup";
       throw e;
     }
-    if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
-      const e = new Error("Gemini API 키는 보통 'AIza'로 시작하는 약 39자리 문자열이에요. 프로젝트 이름이나 다른 문자가 복사되지 않았는지 확인해 주세요.");
+    if (!isLikelyApiKey(key)) {
+      const e = new Error("Gemini API 키는 'AQ.'(2026년 5월 이후 발급) 또는 'AIza'(이전 발급)로 시작하는 긴 문자열이에요. 프로젝트 이름(gen-lang-client-…)이나 다른 글자가 복사되지 않았는지 확인해 주세요.");
       e.status = 400; e.raw = "Invalid key format"; e.tab = "guide";
       throw e;
     }
@@ -266,9 +274,9 @@ button.chip.ct-star { min-height: 32px; }
       const mdl = list[i];
       tried.add(mdl);
       try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(key)}`, {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({ contents })
         });
         let data = null;
@@ -777,7 +785,7 @@ button.chip.ct-star { min-height: 32px; }
             `<ol class="ct-api-steps">` +
               `<li><b class="n">1</b><span><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio (aistudio.google.com/apikey)</a>에 <b>개인 Google 계정</b>으로 로그인해요.</span></li>` +
               `<li><b class="n">2</b><span>오른쪽 위 <b>API 키 만들기 (Create API key)</b>를 누르고, 프로젝트 선택 창이 뜨면 <b>새 프로젝트에서 만들기</b>(또는 기본 프로젝트)를 선택해요.</span></li>` +
-              `<li><b class="n">3</b><span>생성된 키 목록에서 <b><code>AIzaSy...</code>로 시작하는 약 39자리 문자열</b>을 복사해요. (프로젝트 이름·숫자 ID가 아니에요!)</span></li>` +
+              `<li><b class="n">3</b><span>생성된 키 목록에서 <b><code>AQ.</code>로 시작하는 긴 문자열</b>을 복사해요. (2026년 5월 이전에 만든 키는 <code>AIza...</code>로 시작해요. 프로젝트 이름·숫자 ID가 아니에요!)</span></li>` +
               `<li><b class="n">4</b><span>만약 키 제한 설정을 열었다면 <b>애플리케이션 제한</b>은 <b>없음</b>(또는 <code>https://pasaeng1592-lang.github.io/*</code> 허용)으로 두세요.</span></li>` +
               `<li><b class="n">5</b><span>오른쪽 <b>키 설정·진단</b> 탭에 붙여넣고 <b>저장 → 연결 테스트</b>를 누르면 6개 CBT 사이트 전체에 바로 연결돼요.</span></li>` +
             `</ol>` +
@@ -793,7 +801,7 @@ button.chip.ct-star { min-height: 32px; }
         `<div class="ct-api-sec" id="ctApiPane-trouble" role="tabpanel" aria-labelledby="ctApiTab-trouble" hidden>` +
           `<div class="ct-api-card"><h4>자주 겪는 오류 원인 &amp; 해결 방법</h4>` +
             `<ul class="ct-api-list">` +
-              `<li><b>① <code>400 / API key not valid</code></b><br>키 앞뒤에 공백·따옴표가 들어갔거나, <code>AIza...</code> 키 대신 <b>프로젝트 이름/번호</b>를 넣었거나, 이미 삭제된 키입니다. 새 키를 복사해 다시 붙여넣어 주세요.</li>` +
+              `<li><b>① <code>400 / API key not valid</code></b><br>키 앞뒤에 공백·따옴표가 들어갔거나, <code>AQ.</code>/<code>AIza</code> 키 대신 <b>프로젝트 이름/번호</b>를 넣었거나, 이미 삭제된 키입니다. 2026년 5월 이전에 만든 <code>AIza</code> 키는 Google이 막았을 수 있어요. AI Studio 목록에 있는 키를 다시 복사해 붙여넣어 주세요.</li>` +
               `<li><b>② <code>429 / Quota exceeded (limit: 0)</code></b><br>최근 일부 신규 프로젝트는 무료 등급이라도 기본 할당량이 <b>0</b>으로 잡힐 수 있어요. <a href="https://ai.dev/usage?tab=rate-limit" target="_blank" rel="noopener">ai.dev/usage</a>에서 할당량을 확인하거나, <b>키 설정·진단</b>에서 모델을 <code>gemini-3.5-flash-lite</code>로 바꾸거나, Google Cloud에서 결제 프로필(무료 한도 내 과금 없음·신원 확인용)을 연결하면 풀립니다.</li>` +
               `<li><b>③ <code>404 / 400 (no longer available to new users)</code></b><br>Google이 신규 API 키에서 구버전 모델(<code>gemini-2.5-flash</code> 등)을 종료해 발생하는 오류예요. <b>키 설정·진단</b>에서 사용 모델을 <code>자동(추천)</code> 또는 <code>gemini-3.5-flash-lite</code>로 두고 브라우저 강력 새로고침(<code>Ctrl+F5</code>) 후 다시 시도하면 해결돼요.</li>` +
               `<li><b>④ <code>429 / 한도 초과</code> (잠시 후 재시도)</b><br>짧은 시간에 질문을 여러 번 보내 분당 무료 한도에 걸린 경우예요. 30초~1분 뒤 다시 누르거나 경량 모델로 바꿔 보세요.</li>` +
@@ -829,7 +837,7 @@ button.chip.ct-star { min-height: 32px; }
               `<span class="ct-api-status" id="ctApiBadge">미설정</span>` +
             `</div>` +
             `<div class="ct-api-inputrow">` +
-              `<input id="ctApiInput" type="password" placeholder="AIza... 로 시작하는 39자리 키 입력" autocomplete="off">` +
+              `<input id="ctApiInput" type="password" placeholder="AQ. 또는 AIza로 시작하는 키 붙여넣기" autocomplete="off">` +
               `<button class="btn quiet" id="ctApiEye" type="button" style="padding:7px 10px;font-size:13px">보기</button>` +
             `</div>` +
             `<div class="ct-api-row">` +
@@ -894,8 +902,8 @@ button.chip.ct-star { min-height: 32px; }
       if (!val) { setApiDiag("저장할 API 키를 먼저 입력해 주세요.", "ng"); $("ctApiInput").focus(); return; }
       $("ctApiInput").value = val;
       setApiKey(val);
-      if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(val)) {
-        setApiDiag("키는 저장했지만 형식이 일반적이지 않아요('AIza...' 39자리인지 확인). '연결 테스트'를 눌러 확인해 보세요.", "ng", "", true);
+      if (!isLikelyApiKey(val)) {
+        setApiDiag("키는 저장했지만 형식이 일반적이지 않아요('AQ.' 또는 'AIza'로 시작하는 키인지 확인). '연결 테스트'를 눌러 확인해 보세요.", "ng", "", true);
       } else {
         setApiDiag("API 키를 이 브라우저에 저장했어요. '연결 테스트'로 바로 작동하는지 확인할 수 있어요.", "ok");
       }
